@@ -2,6 +2,20 @@
 // with the right types. Used by the desktop store and the web store alike.
 import type { Project, Scene, Shot } from './api'
 
+// A lens is its focal length, nothing more (Alex, 10 Dec 2026: "the degrees and the T-stop are not needed on the lenses"):
+// "25mm (84°), T4" -> "25mm", "100mm macro (18°), T4 (macro)" -> "100mm macro", "Zoom 25–250 εποχής, Zoom 25–250, T4" ->
+// "Zoom 25–250 εποχής". Old lists are tidied as they load.
+export function lensShort(v: string) {
+  let s = String(v ?? '').replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*°\s*\)/g, '').replace(/\s*\d+(?:[.,]\d+)?\s*°/g, '')
+  const parts: string[] = []
+  for (let part of s.split(',')) {
+    if (/^\s*T\s*\d/i.test(part)) break // the T-stop and whatever follows it
+    part = part.replace(/(^|\s)T\s*\d+(?:[.,]\d+)?\b.*$/i, '').trim()
+    if (part && !parts.some((x) => x.toLowerCase().includes(part.toLowerCase()))) parts.push(part)
+  }
+  return parts.join(', ').replace(/\s+/g, ' ').trim()
+}
+
 export const IMG = /^[a-z0-9-]{8,40}\.(png|jpe?g|webp|gif)$/
 
 export const newShot = (): Shot => ({ id: crypto.randomUUID(), size: '', angle: '', move: '', lens: '', description: '', cast: '', duration: 0, notes: '', image: '', done: false })
@@ -11,7 +25,7 @@ export const newScene = (n: number): Scene => ({ id: crypto.randomUUID(), number
 export function clean(raw: any, id: string): Project {
   const str = (x: any) => (typeof x === 'string' ? x : '')
   const shots = (a: any): Shot[] => (Array.isArray(a) ? a : []).map((s: any) => ({
-    id: str(s?.id) || crypto.randomUUID(), size: str(s?.size), angle: str(s?.angle), move: str(s?.move), lens: str(s?.lens),
+    id: str(s?.id) || crypto.randomUUID(), size: str(s?.size), angle: str(s?.angle), move: str(s?.move), lens: lensShort(str(s?.lens)),
     description: str(s?.description), cast: str(s?.cast), duration: Math.max(0, Number(s?.duration) || 0), notes: str(s?.notes),
     image: IMG.test(str(s?.image)) ? s.image : '', done: !!s?.done,
   }))

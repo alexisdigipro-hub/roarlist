@@ -22,6 +22,7 @@ desktop for Mac and Windows from this repo's releases. Listed on themadlions.com
 - 0.4.4: new icon (the Lab's one family of icons, 10 Nov 2026).
 - 0.4.5: Greek capitals without accents, 23 Greek Google fonts in Settings, columns resized by dragging (10 Dec 2026).
 - 0.4.6: a frame with a picture opens it big, with Replace and Delete (10 Dec 2026).
+- 0.4.7: the big picture goes round the list (arrows, keyboard, swipe), lenses show only the focal length (10 Dec 2026).
 
 ## Open decisions (waiting for Alex)
 1. Which ways to connect RoarList with RoarMe to build first:
