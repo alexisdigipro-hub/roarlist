@@ -94,11 +94,29 @@ function mergeDone(mine: Project, theirs: Project, was: Project | undefined): Pr
     if (o === undefined || (o !== t && x.done === o)) { changed = true; return { ...x, done: t } }
     return x
   }
-  const scenes = mine.scenes.map((sc) => ({
-    ...sc,
-    shots: sc.shots.map((s) => pick(s.id, s)),
-    ...(sc.script ? { script: sc.script.map((x) => pick(`p:${x.id}`, x)) } : {}),
-  }))
+  // a scene's floor plan or script written elsewhere (the connector, another device) wins when this page did not
+  // touch it itself: an old open page must not put back what was there before
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const wasScene = new Map((was?.scenes || []).map((s) => [s.id, s]))
+  const theirScene = new Map(theirs.scenes.map((s) => [s.id, s]))
+  const scenes = mine.scenes.map((sc0) => {
+    let sc = sc0
+    const w = wasScene.get(sc.id), th = theirScene.get(sc.id)
+    if (w && th) {
+      for (const k of ['plan', 'script'] as const) {
+        if (same(sc[k], w[k]) && !same(th[k], w[k])) {
+          changed = true
+          const { [k]: _old, ...rest } = sc
+          sc = (th[k] === undefined ? rest : { ...rest, [k]: th[k] }) as typeof sc
+        }
+      }
+    }
+    return {
+      ...sc,
+      shots: sc.shots.map((s) => pick(s.id, s)),
+      ...(sc.script ? { script: sc.script.map((x) => pick(`p:${x.id}`, x)) } : {}),
+    }
+  })
   return changed ? { ...mine, scenes } : null
 }
 
@@ -141,14 +159,27 @@ async function listFiles(pid: string) {
   const { data } = await sb.storage.from(BUCKET).list(`${me()}/${pid}`, { limit: 1000 })
   return (data || []).map((f) => f.name)
 }
+// with when each was put there
+async function listFilesAt(pid: string) {
+  const { data } = await sb.storage.from(BUCKET).list(`${me()}/${pid}`, { limit: 1000 })
+  return (data || []).map((f) => ({ name: f.name, at: Date.parse((f as any).created_at || '') || 0 }))
+}
 
 // pictures no shot uses any more go when the project is opened
 const swept = new Set<string>()
 async function sweep(p: Project) {
   if (swept.has(p.id)) return // once a session is enough
   swept.add(p.id)
-  const used = new Set(imagesIn(p))
-  const gone = (await listFiles(p.id)).filter((f) => !used.has(f))
+  // only pictures a week old that neither this copy nor the cloud's latest uses: a picture the connector or another
+  // device has just added (a floor plan, a frame) must never go because this page read the list a moment before
+  // (10 Dec 2026 the plans of scenes 1–12 went that way)
+  const week = Date.now() - 7 * 864e5
+  const old = (await listFilesAt(p.id)).filter((f) => f.at && f.at < week)
+  if (!old.length) return
+  const row = (await sb.from('roarlist_projects').select('data').eq('id', p.id).maybeSingle()).data as any
+  if (!row) return
+  const used = new Set([...imagesIn(p), ...imagesIn(clean(row.data, p.id)), ...imagesIn(pending(p.id) || p)])
+  const gone = old.map((f) => f.name).filter((f) => !used.has(f))
   if (gone.length) await sb.storage.from(BUCKET).remove(gone.map((f) => path(p.id, f)))
 }
 

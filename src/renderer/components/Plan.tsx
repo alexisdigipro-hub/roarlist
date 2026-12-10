@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import type { Plan, PlanItem, PlanKind, Project, Scene } from '../../shared/api'
 import { caps } from '../../shared/caps'
 import { shotNo } from '../../shared/print'
-import { KELVINS, KINDS, ROLES, beamOf, cleanPlan, emptyPlan, kelvinColor, lensAngle, newItem, planSvg } from '../../shared/plan'
+import { FIXTURES, KELVINS, KINDS, ROLES, beamOf, cleanPlan, emptyPlan, fixtureOf, kelvinColor, lensAngle, newItem, planSvg, symbolSvg } from '../../shared/plan'
 import type { Ops } from '../App'
 import { t } from '../i18n'
 import * as M from '../model'
@@ -40,6 +40,18 @@ const ScenePlan = memo(function ScenePlan({ pid, sc, ops, hide, toggle }: { pid:
   const [big, setBig] = useState('')
   const [over, setOver] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  // the plan's width on screen, so that symbols and tags keep their size; and how far it is zoomed in
+  const [w, setW] = useState(0)
+  const [zoom, setZoom] = useState(1)
+  // a light drawing underneath (paper, a sketch) is turned dark so the marks read on it; a dark one stays as it is
+  const [lightBase, setLightBase] = useState(true)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setW(el.getBoundingClientRect().width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const baseInput = useRef<HTMLInputElement>(null)
   const photoInput = useRef<HTMLInputElement>(null)
 
@@ -183,6 +195,11 @@ const ScenePlan = memo(function ScenePlan({ pid, sc, ops, hide, toggle }: { pid:
       <div className="plan-tools">
         {KINDS.map((k) => <button key={k} className={`pill small add-${k}`} onClick={() => add(k)}><Icon name="plus" size={14} />{L.kinds[k]}</button>)}
         <span className="grow" />
+        <span className="plan-zoom">
+          <button className="tool small" title={L.zoomOut} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
+          <button className="tool small fit" title={L.fit} onClick={() => setZoom(1)}>{zoom === 1 ? L.fit : `${Math.round(zoom * 100)}%`}</button>
+          <button className="tool small" title={L.zoomIn} disabled={zoom >= 4} onClick={() => setZoom((z) => Math.min(4, z * 1.5))}>+</button>
+        </span>
         <span className="muted small">{L.layers}</span>
         {(['camera', 'light'] as PlanKind[]).map((k) => (
           <label key={k} className="plan-layer"><input type="checkbox" checked={!hide.includes(k)} onChange={() => toggle(k)} />{k === 'camera' ? L.cameras : L.lights}</label>
@@ -190,16 +207,24 @@ const ScenePlan = memo(function ScenePlan({ pid, sc, ops, hide, toggle }: { pid:
       </div>
       <div className="plan-grid">
         <div className="plan-left">
-          <div ref={box} className={`plan-canvas${plan.image ? '' : ' is-grid'}${over ? ' over' : ''}`} style={{ aspectRatio: plan.ratio }}
+          <div className="plan-stage">
+          <div ref={box} className={`plan-canvas${plan.image ? '' : ' is-grid'}${over ? ' over' : ''}`} style={{ aspectRatio: plan.ratio, width: `${zoom * 100}%` }}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} {...dropProps((f) => setBase(f[0]))}>
             {plan.image && (
-              <Img projectId={pid} file={plan.image} draggable={false} className="plan-img" onLoad={(e) => {
+              <Img projectId={pid} file={plan.image} draggable={false} className={`plan-img${lightBase ? ' inv' : ''}`} onLoad={(e) => {
                 const im = e.currentTarget as HTMLImageElement
+                try {
+                  const c = document.createElement('canvas'); c.width = c.height = 16
+                  const g = c.getContext('2d')!; g.drawImage(im, 0, 0, 16, 16)
+                  const d = g.getImageData(0, 0, 16, 16).data
+                  let l = 0; for (let i = 0; i < d.length; i += 4) l += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255
+                  setLightBase(l / 256 > 0.5)
+                } catch { /* a picture from elsewhere: leave it */ }
                 const r = im.naturalWidth / im.naturalHeight
                 if (r > 0.2 && r < 5 && Math.abs(r - plan.ratio) > 0.01) setPlan((x) => ({ ...x, ratio: Math.round(r * 1000) / 1000 }))
               }} />
             )}
-            <div className="plan-marks" dangerouslySetInnerHTML={{ __html: planSvg(plan, { selected: sel, show, grid: !plan.image }) }} />
+            <div className="plan-marks" dangerouslySetInnerHTML={{ __html: planSvg(plan, { selected: sel, show, grid: !plan.image, scale: w ? 1000 / w : 1.25 }) }} />
             {item && show.includes(item.kind) && (
               <span className="plan-turn" title={L.rot} style={{
                 left: `calc(${item.x * 100}% + ${Math.sin((item.rot * Math.PI) / 180) * 46}px)`,
@@ -208,6 +233,8 @@ const ScenePlan = memo(function ScenePlan({ pid, sc, ops, hide, toggle }: { pid:
             )}
             {busy && <div className="plan-busy"><div className="spinner" /></div>}
           </div>
+          </div>
+          <Legend plan={plan} />
           <div className="plan-photos">
             <span className="muted small">{caps(L.photos)}</span>
             {plan.photos.map((f) => (
@@ -247,17 +274,19 @@ const ScenePlan = memo(function ScenePlan({ pid, sc, ops, hide, toggle }: { pid:
               <thead><tr><th>{caps(L.cameras)}</th><th>{caps(L.lens)}</th><th>{caps(L.height)}</th><th>{caps(L.shots)}</th><th>{caps(L.itemNotes)}</th></tr></thead>
               <tbody>{cams.map((c) => (
                 <tr key={c.id} className={c.id === sel ? 'on' : ''} onClick={() => setSel(c.id)}>
-                  <td><i className="dot cam" />{c.label || '·'}</td><td>{c.lens}{lensAngle(c.lens) ? <small className="muted"> {lensAngle(c.lens)}°</small> : null}</td><td>{c.height}</td><td>{c.shots.join(' ')}</td><td className="muted">{c.notes}</td>
+                  <td><span className="plan-id cam">{c.label || '·'}</span></td><td>{c.lens}{lensAngle(c.lens) ? <small className="muted"> {lensAngle(c.lens)}°</small> : null}</td><td>{c.height}</td><td>{c.shots.join(' ')}</td><td className="muted">{c.notes}</td>
                 </tr>
               ))}</tbody>
             </table>
           )}
           {lights.length > 0 && (
             <table className="plan-table">
-              <thead><tr><th>{caps(L.lights)}</th><th>{caps(L.fixture)}</th><th>{caps(L.kelvin)}</th><th>{caps(L.power)}</th><th>{caps(L.role)}</th><th>{caps(L.itemNotes)}</th></tr></thead>
+              <thead><tr><th>{caps(L.lights)}</th><th>{caps(L.type)}</th><th>{caps(L.fixture)}</th><th>{caps(L.kelvin)}</th><th>{caps(L.power)}</th><th>{caps(L.role)}</th><th>{caps(L.itemNotes)}</th></tr></thead>
               <tbody>{lights.map((l) => (
                 <tr key={l.id} className={l.id === sel ? 'on' : ''} onClick={() => setSel(l.id)}>
-                  <td><i className="dot" style={{ background: kelvinColor(l.kelvin) }} />{l.label || '·'}</td><td>{l.fixture}</td><td>{l.kelvin ? `${l.kelvin}K` : ''}</td><td>{l.power}</td><td>{L.roles[l.role] || l.role}</td><td className="muted">{l.notes}</td>
+                  <td><span className="plan-id" style={{ borderColor: kelvinColor(l.kelvin) }}>{l.label || '·'}</span></td>
+                  <td><span className="plan-sym" dangerouslySetInnerHTML={{ __html: symbolSvg(fixtureOf(l), l.kelvin || 3200) }} /><small className="muted">{L.fx[fixtureOf(l)]}</small></td>
+                  <td>{l.fixture}</td><td className="nowrap"><i className="dot" style={{ background: kelvinColor(l.kelvin) }} />{l.kelvin ? `${l.kelvin}K` : ''}</td><td>{l.power}</td><td>{l.role && <span className={`plan-role r-${l.role}`}>{L.roles[l.role] || l.role}</span>}</td><td className="muted">{l.notes}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -332,6 +361,30 @@ function Inspector({ it, shotNos, set, remove, close }: { it: PlanItem; shotNos:
       )}
       {text('notes', L.itemNotes)}
       <button className="link small danger" onClick={remove}><Icon name="trash" size={14} />{L.remove}</button>
+    </div>
+  )
+}
+
+// what each symbol means, only for what this plan has, and the Kelvin scale its beams are coloured by
+function Legend({ plan }: { plan: Plan }) {
+  const kinds = new Set(plan.items.map((x) => x.kind))
+  const types = FIXTURES.filter((f) => plan.items.some((x) => x.kind === 'light' && fixtureOf(x) === f))
+  const entry = (svg: string, label: string) => <span key={label} className="plan-leg"><span className="plan-sym" dangerouslySetInnerHTML={{ __html: svg }} />{label}</span>
+  if (!plan.items.length) return null
+  return (
+    <div className="plan-legend">
+      <span className="plan-legend-title">{caps(L.legend)}</span>
+      {kinds.has('camera') && entry(symbolSvg('camera'), L.fov)}
+      {types.map((f) => entry(symbolSvg(f), L.fx[f]))}
+      {kinds.has('actor') && entry(symbolSvg('actor'), L.actor)}
+      {kinds.has('prop') && entry(symbolSvg('prop'), L.prop)}
+      {kinds.has('note') && entry(symbolSvg('note'), L.note)}
+      {kinds.has('light') && (
+        <span className="plan-kelvin">
+          <i style={{ background: `linear-gradient(90deg, ${[1900, 2700, 3200, 4300, 5600, 6500, 8000].map((k) => kelvinColor(k)).join(', ')})` }} />
+          <small><span>1900K</span><span>3200K</span><span>5600K</span><span>8000K</span></small>
+        </span>
+      )}
     </div>
   )
 }
