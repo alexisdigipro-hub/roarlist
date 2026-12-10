@@ -1,6 +1,7 @@
 // The printed shot list: one HTML page that becomes the PDF (A4 landscape) or the shareable .html file.
 import type { PrintLabels, PrintMode, Project, Shot } from './api'
 import { caps } from './caps'
+import { kelvinColor, lensAngle, planSvg } from './plan'
 
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const br = (s: string) => esc(s).replace(/\n/g, '<br>')
@@ -40,8 +41,25 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
   const frame = (s: Shot) => s.image ? `<img src="${esc(img(s.image))}" alt="">` : ''
   const tech = (s: Shot) => [on('size') && s.size, on('angle') && v(s.angle), on('move') && v(s.move), on('lens') && s.lens].filter(Boolean).map((x) => esc(String(x))).join(' · ')
 
-  const body = p.scenes.map((sc) => {
-    const head = `<h2><b>${esc(L.scene)} ${esc(sc.number)}</b>${sc.heading ? ` ${esc(caps(sc.heading))}` : ''}</h2>`
+  const P = L.plan || {}
+  const pw = (k: string, d: string) => P[k] || d
+  const body = (mode === 'plan' ? p.scenes.filter((sc) => sc.plan) : p.scenes).map((sc) => {
+    const head = `<h2><b>${esc(L.scene)} ${esc(sc.number)}</b>${sc.heading ? ` ${esc(caps(sc.heading))}` : ''}${mode === 'plan' && sc.plan?.block ? `<span class="block">${esc(sc.plan.block)}</span>` : ''}</h2>`
+    if (mode === 'plan' && sc.plan) {
+      const pl = sc.plan
+      const cams = pl.items.filter((x) => x.kind === 'camera'), lights = pl.items.filter((x) => x.kind === 'light'), notes = pl.items.filter((x) => x.kind === 'note')
+      const tables = [
+        cams.length && `<table class="pt"><thead><tr><th>${esc(caps(pw('cameras', 'Cameras')))}</th><th>${esc(caps(pw('lens', 'Lens')))}</th><th>${esc(caps(pw('height', 'Height')))}</th><th>${esc(caps(pw('shots', 'Shots')))}</th></tr></thead><tbody>${cams.map((c) => `
+          <tr><td><i class="dot" style="background:#ff6b57"></i><b>${esc(c.label)}</b></td><td>${esc(c.lens)}${lensAngle(c.lens) ? ` <small>${lensAngle(c.lens)}°</small>` : ''}</td><td>${esc(c.height)}</td><td>${esc(c.shots.join(' '))}${c.notes ? `<div class="n">${br(c.notes)}</div>` : ''}</td></tr>`).join('')}</tbody></table>`,
+        lights.length && `<table class="pt"><thead><tr><th>${esc(caps(pw('lights', 'Lights')))}</th><th>${esc(caps(pw('fixture', 'Fixture')))}</th><th>K</th><th>${esc(caps(pw('power', 'Level')))}</th><th>${esc(caps(pw('role', 'Role')))}</th></tr></thead><tbody>${lights.map((l) => `
+          <tr><td><i class="dot" style="background:${kelvinColor(l.kelvin)}"></i><b>${esc(l.label)}</b></td><td>${esc(l.fixture)}${l.notes ? `<div class="n">${br(l.notes)}</div>` : ''}</td><td>${l.kelvin || ''}</td><td>${esc(l.power)}</td><td>${esc(P[`role_${l.role}`] || l.role)}</td></tr>`).join('')}</tbody></table>`,
+        notes.length && `<ol class="pn">${notes.map((n) => `<li>${br([n.label, n.notes].filter(Boolean).join(': '))}</li>`).join('')}</ol>`,
+        pl.notes && `<p class="pnotes"><i>${esc(caps(pw('notes', 'Lighting notes')))}</i>${br(pl.notes)}</p>`,
+      ].filter(Boolean).join('')
+      return `<section class="plan-sec">${head}<div class="plan-row">
+        <div class="plan-fig${pl.image ? '' : ' grid'}" style="aspect-ratio:${pl.ratio}; width: min(100%, ${Math.round(135 * pl.ratio)}mm)">${pl.image ? `<img src="${esc(img(pl.image))}" alt="">` : ''}${planSvg(pl, { grid: !pl.image })}</div>
+        <div class="plan-info">${tables}</div></div></section>`
+    }
     if (mode === 'board') {
       return `<section>${head}<div class="board">${sc.shots.map((s, i) => `
         <figure class="${s.done ? 'is-done' : ''}">
@@ -93,6 +111,17 @@ figcaption { padding-top: 5px; }
 figcaption p { margin: 2px 0 0; }
 .tech { color: #8a857b; font-size: 8.5pt; }
 .cast { color: #8a857b; font-size: 8.5pt; }
+.plan-sec h2 { break-after: avoid; }
+.plan-sec + .plan-sec { break-before: page; }
+h2 .block { float: right; color: #8a857b; font-size: 9pt; }
+.plan-row { display: grid; grid-template-columns: 62% 1fr; gap: 14px; align-items: start; }
+.plan-fig { position: relative; border-radius: 3px; overflow: hidden; background: #f1ede4; color: #151412; break-inside: avoid; }
+.plan-info { font-size: 8.5pt; }
+.plan-fig img, .plan-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.plan-fig img { object-fit: fill; }
+.pt { margin-bottom: 10px; } .pt td { padding: 4px 6px; } .pt small, .pt .n { color: #8a857b; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; border: 1px solid rgba(0,0,0,.25); vertical-align: 0; }
+.pn { margin: 0 0 10px; padding-left: 18px; } .pnotes { margin: 0; } .pnotes i { display: block; font-style: normal; color: #8a857b; text-transform: uppercase; font-size: 7.5pt; letter-spacing: .08em; }
 footer { margin-top: 18px; color: #8a857b; font-size: 7.5pt; letter-spacing: .08em; }
 </style></head><body>
 <header><div><h1>${esc(p.title || 'RoarList')}</h1><div class="meta">${meta}</div></div><div class="mark"><b>ROAR</b><i>LIST</i></div></header>

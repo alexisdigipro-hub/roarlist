@@ -1,6 +1,7 @@
 // What a project read from disk, the browser or a file someone sent must look like: only what a project has,
 // with the right types. Used by the desktop store and the web store alike.
 import type { Project, Scene, Shot } from './api'
+import { cleanPlan } from './plan'
 
 // A lens is its focal length, nothing more (Alex, 10 Dec 2026: "the degrees and the T-stop are not needed on the lenses"):
 // "25mm (84°), T4" -> "25mm", "100mm macro (18°), T4 (macro)" -> "100mm macro", "Zoom 25–250 εποχής, Zoom 25–250, T4" ->
@@ -21,6 +22,11 @@ export const IMG = /^[a-z0-9-]{8,40}\.(png|jpe?g|webp|gif)$/
 export const newShot = (): Shot => ({ id: crypto.randomUUID(), size: '', angle: '', move: '', lens: '', description: '', cast: '', duration: 0, notes: '', image: '', done: false })
 export const newScene = (n: number): Scene => ({ id: crypto.randomUUID(), number: String(n), heading: '', shots: [newShot()] })
 
+// every picture a project uses: the shots' frames, the floor plans' pictures and recce photos
+export const imagesOf = (p: Project) => [...new Set(p.scenes.flatMap((sc) => [...sc.shots.map((s) => s.image), sc.plan?.image || '', ...(sc.plan?.photos || [])]).filter(Boolean))]
+
+const plan = (raw: any) => { const pl = cleanPlan(raw, (f) => IMG.test(f)); return pl ? { plan: pl } : {} }
+
 // whatever comes from disk or a file someone sent: keep only what a project has, with the right types
 export function clean(raw: any, id: string): Project {
   const str = (x: any) => (typeof x === 'string' ? x : '')
@@ -32,7 +38,7 @@ export function clean(raw: any, id: string): Project {
   return {
     id, title: str(raw?.title), client: str(raw?.client), director: str(raw?.director), dop: str(raw?.dop),
     date: /^\d{4}-\d{2}-\d{2}$/.test(str(raw?.date)) ? raw.date : '', aspect: str(raw?.aspect) || '16:9', notes: str(raw?.notes),
-    scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map((sc: any) => ({ id: str(sc?.id) || crypto.randomUUID(), number: str(sc?.number), heading: str(sc?.heading), shots: shots(sc?.shots) })),
+    scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map((sc: any) => ({ id: str(sc?.id) || crypto.randomUUID(), number: str(sc?.number), heading: str(sc?.heading), shots: shots(sc?.shots), ...plan(sc?.plan) })),
     order: (Array.isArray(raw?.order) ? raw.order : []).filter((x: any) => typeof x === 'string'),
     createdAt: Number(raw?.createdAt) || Date.now(), updatedAt: Number(raw?.updatedAt) || Date.now(),
   }

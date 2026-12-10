@@ -7,6 +7,7 @@ import { ASPECTS, printLabels, t } from './i18n'
 import * as M from './model'
 import { api, isDemo, isWeb } from './api'
 import { Board } from './components/Board'
+import { PlanView } from './components/Plan'
 import { Icon } from './components/Icon'
 import { Img } from './components/Img'
 import { Auth, Mfa, NewPassword } from './components/Auth'
@@ -231,14 +232,14 @@ export default function App() {
     stable.current = fwd as Ops
   }
 
-  const exportAs = async (kind: 'pdf' | 'board' | 'html' | 'file') => {
+  const exportAs = async (kind: 'pdf' | 'board' | 'plan' | 'html' | 'file') => {
     setMenu(false)
     if (!cur.current) return
     await flush()
     const id = cur.current.id
     const ok = kind === 'file' ? await api.exportFile(id)
       : kind === 'html' ? await api.exportHtml(id, view, printLabels())
-      : await api.exportPdf(id, kind === 'board' ? 'board' : 'list', printLabels())
+      : await api.exportPdf(id, kind === 'board' ? 'board' : kind === 'plan' ? 'plan' : 'list', printLabels())
     if (ok) say(t.exported)
   }
 
@@ -332,6 +333,7 @@ export default function App() {
     else if (c === 'import') importFile()
     else if (c === 'export-pdf') exportAs('pdf')
     else if (c === 'export-board') exportAs('board')
+    else if (c === 'export-plan') exportAs('plan')
     else if (c === 'export-html') exportAs('html')
     else if (c === 'export-file') exportAs('file')
     else if (c === 'add-scene') o.addScene()
@@ -494,6 +496,7 @@ export default function App() {
             <Lens className="seg" dep={view}>
               <button className={view === 'list' ? 'on' : ''} onClick={() => view !== 'list' && swap(() => setView('list'))}><Icon name="list" size={16} />{t.list}</button>
               <button className={view === 'board' ? 'on' : ''} onClick={() => view !== 'board' && swap(() => setView('board'))}><Icon name="board" size={16} />{t.board}</button>
+              <button className={view === 'plan' ? 'on' : ''} onClick={() => view !== 'plan' && swap(() => setView('plan'))}><Icon name="plan" size={16} />{t.pl.tab}</button>
             </Lens>
             <span className="grow" />
             {/* On set (Alex, 10 Dec 2026): the list read only and full screen for a tablet, only the ticks work, offline (set/) */}
@@ -508,6 +511,7 @@ export default function App() {
                   <div className="menu">
                     <button onClick={() => exportAs('pdf')}><Icon name="list" size={16} />{t.pdfList}</button>
                     <button onClick={() => exportAs('board')}><Icon name="board" size={16} />{t.pdfBoard}</button>
+                    <button onClick={() => exportAs('plan')}><Icon name="plan" size={16} />{t.pdfPlan}</button>
                     <button onClick={() => exportAs('html')}><Icon name="download" size={16} />{t.html}</button>
                     <button onClick={() => exportAs('file')}><Icon name="clapper" size={16} /><span>{t.file}<small className="muted">{t.fileHint}</small></span></button>
                   </div>
@@ -533,7 +537,7 @@ export default function App() {
               </div>
               <textarea className="doc-notes" rows={1} value={p.notes} placeholder={t.projectNotes} onChange={(e) => edit((x) => ({ ...x, notes: e.target.value }))} />
             </header>
-            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
+            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : view === 'plan' ? <PlanView p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
           </div>
         </main>
       )}

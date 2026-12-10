@@ -40,10 +40,10 @@ export function Img({ projectId, file, ...rest }: { projectId: string; file: str
 }
 
 // pictures sharpen in as they arrive (RoarMe's .pic-img); one already decoded (a cached or inline picture) shows at once
-function Pic({ src, ...rest }: { src: string } & React.ImgHTMLAttributes<HTMLImageElement>) {
+function Pic({ src, onLoad, ...rest }: { src: string } & React.ImgHTMLAttributes<HTMLImageElement>) {
   const [ready, setReady] = useState(false)
   return (
-    <img src={src} alt="" decoding="async" {...rest} className={`pic${ready ? ' ready' : ''}`} onLoad={() => setReady(true)}
-      ref={(el) => { if (el?.complete && el.naturalWidth && !ready) setReady(true) }} />
+    <img src={src} alt="" decoding="async" {...rest} className={`pic${ready ? ' ready' : ''}${rest.className ? ` ${rest.className}` : ''}`} onLoad={(e) => { setReady(true); onLoad?.(e) }}
+      ref={(el) => { if (el?.complete && el.naturalWidth && !ready) { setReady(true); onLoad?.({ currentTarget: el } as any) } }} />
   )
 }
