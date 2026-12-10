@@ -1,19 +1,22 @@
 // The list view: scenes, and under each one its shots as rows. Rows are dragged by their handle,
 // within a scene or into another one.
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Project, Scene, Shot } from '../../shared/api'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
 import { caps } from '../../shared/caps'
-import { ANGLES, MOVES, SIZES, t, val } from '../i18n'
+import { ANGLES, MOVES, t, val } from '../i18n'
 import { moveShot, parseDur } from '../model'
 import { get, set as setSetting } from '../settings'
 import { useSettings } from '../useSettings'
 import type { Ops } from '../App'
 import { Frame } from './Frame'
 import { Icon } from './Icon'
+import { tidyLens, tidySize } from '../smart'
+import { flip } from '../motion'
 import { CapsInput } from '../ui'
 
-const LENSES = ['14mm', '18mm', '24mm', '28mm', '35mm', '40mm', '50mm', '65mm', '85mm', '100mm', '135mm']
+// a field tidied as it is left glows once, so the change is seen
+const glow = (el: Element) => { el.classList.remove('tidied'); void (el as HTMLElement).offsetWidth; el.classList.add('tidied') }
 
 type Drop = { scene: string; index: number } | null
 
@@ -31,7 +34,8 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   const [drop, setDrop] = useState<Drop>(null)
   const r = ratio(p.aspect)
   const st = useSettings()
-  const on = (c: string) => st.columns[c] !== false
+  // the same function while the columns stay the same, so rows that did not change are not drawn again
+  const on = useMemo(() => (c: string) => st.columns[c] !== false, [st.columns])
   // widths dragged in the header (Alex, 10 Dec 2026: "drag left and right, things get cut"); while dragging they live
   // here, on letting go they go to the settings (this browser and the account)
   const [live, setLive] = useState<Record<string, number>>({})
@@ -61,32 +65,37 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   )
   const head = (c: string, label: string) => <span className="col-head">{caps(label)}{grip(c)}</span>
 
-  const overRow = (e: React.DragEvent, sc: Scene, i: number) => {
+  const overRow = (e: React.DragEvent, scene: string, i: number) => {
     if (!dragging.current) return
     e.preventDefault()
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const index = e.clientY > box.top + box.height / 2 ? i + 1 : i
-    if (drop?.scene !== sc.id || drop.index !== index) setDrop({ scene: sc.id, index })
+    if (drop?.scene !== scene || drop.index !== index) setDrop({ scene, index })
   }
   const finish = () => {
-    if (dragging.current && drop) ops.edit((x) => moveShot(x, dragging.current!, drop.scene, drop.index), true)
+    const id = dragging.current
     dragging.current = null
-    setDrop(null)
+    // the dropped shot and its neighbours glide to their places
+    if (id && drop) flip(() => { ops.edit((x) => moveShot(x, id, drop.scene, drop.index), true); setDrop(null) })
+    else setDrop(null)
   }
+  // what the rows call, kept in one place that never changes (a row redraws only for its own shot)
+  const h = useRef({ grab: (_id: string) => {}, over: (_e: React.DragEvent, _sc: string, _i: number) => {}, drop: (_e: React.DragEvent) => {} })
+  h.current.grab = (id) => { dragging.current = id }
+  h.current.over = overRow
+  h.current.drop = (e) => { e.preventDefault(); finish() }
 
   return (
     <div className="scenes" style={{ '--cols': cols, '--min-w': `${minW}px` } as React.CSSProperties} onDragEnd={() => { dragging.current = null; setDrop(null) }}>
-      <datalist id="sizes">{SIZES.map((s) => <option key={s} value={s} />)}</datalist>
-      <datalist id="lenses">{LENSES.map((s) => <option key={s} value={s} />)}</datalist>
       {p.scenes.map((sc, si) => (
-        <section key={sc.id} className="scene">
+        <section key={sc.id} data-scene={sc.id} className="scene">
           <div className="scene-head"
             onDragOver={(e) => { if (dragging.current) { e.preventDefault(); setDrop({ scene: sc.id, index: 0 }) } }}
             onDrop={(e) => { e.preventDefault(); finish() }}>
             <span className="scene-tag">{caps(t.scene)}</span>
             <input className="scene-no" value={sc.number} size={Math.max(2, sc.number.length)}
               onChange={(e) => ops.edit((x) => ({ ...x, scenes: x.scenes.map((s) => (s.id === sc.id ? { ...s, number: e.target.value } : s)) }))} />
-            <CapsInput className="scene-heading grow" value={sc.heading} placeholder={t.heading}
+            <CapsInput className="scene-heading grow" value={sc.heading} placeholder={t.heading} list="rl-heading" autoComplete="off"
               onValue={(heading) => ops.edit((x) => ({ ...x, scenes: x.scenes.map((s) => (s.id === sc.id ? { ...s, heading } : s)) }))} />
             <span className="muted small">{sc.shots.length} {t.shots.toLowerCase()}</span>
             <button className="tool small" title={t.moveUp} disabled={si === 0} onClick={() => ops.moveScene(sc.id, -1)}><Icon name="up" size={16} /></button>
@@ -101,12 +110,9 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
           </div>
 
           {sc.shots.map((s, i) => (
-            <Row key={s.id} p={p} s={s} no={shotNo(sc.number, i)} r={r} ops={ops} on={on}
+            <Row key={s.id} pid={p.id} s={s} sc={sc.id} i={i} no={shotNo(sc.number, i)} r={r} ops={ops} on={on} h={h}
               dropBefore={drop?.scene === sc.id && drop.index === i}
-              dropAfter={drop?.scene === sc.id && drop.index === sc.shots.length && i === sc.shots.length - 1}
-              onGrab={() => { dragging.current = s.id }}
-              onOver={(e) => overRow(e, sc, i)}
-              onDrop={(e) => { e.preventDefault(); finish() }} />
+              dropAfter={drop?.scene === sc.id && drop.index === sc.shots.length && i === sc.shots.length - 1} />
           ))}
           {!sc.shots.length && drop?.scene === sc.id && <div className="drop-line" />}
 
@@ -118,13 +124,14 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   )
 }
 
+type Handlers = { grab: (id: string) => void; over: (e: React.DragEvent, sc: string, i: number) => void; drop: (e: React.DragEvent) => void }
 type RowProps = {
-  p: Project; s: Shot; no: string; r: number; ops: Ops; on: (col: string) => boolean
-  dropBefore: boolean; dropAfter: boolean
-  onGrab: () => void; onOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void
+  pid: string; s: Shot; sc: string; i: number; no: string; r: number; ops: Ops; on: (col: string) => boolean
+  dropBefore: boolean; dropAfter: boolean; h: React.MutableRefObject<Handlers>
 }
 
-function Row({ p, s, no, r, ops, on, dropBefore, dropAfter, onGrab, onOver, onDrop }: RowProps) {
+// a row is drawn again only when its own shot, number or drop mark changes (typing in one row leaves the rest alone)
+const Row = memo(function Row({ pid, s, sc, i, no, r, ops, on, dropBefore, dropAfter, h }: RowProps) {
   const [draggable, setDraggable] = useState(false)
   const set = (patch: Partial<Shot>, history = false) => ops.edit((x) => ({
     ...x, scenes: x.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((y) => (y.id === s.id ? { ...y, ...patch } : y)) })),
@@ -133,15 +140,16 @@ function Row({ p, s, no, r, ops, on, dropBefore, dropAfter, onGrab, onOver, onDr
   return (
     <div data-shot={s.id} className={`shot${s.done ? ' is-done' : ''}${dropBefore ? ' drop-before' : ''}${dropAfter ? ' drop-after' : ''}`}
       draggable={draggable}
-      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', no); onGrab() }}
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', no); h.current.grab(s.id) }}
       onDragEnd={() => setDraggable(false)}
-      onDragOver={onOver} onDrop={onDrop}
+      onDragOver={(e) => h.current.over(e, sc, i)} onDrop={(e) => h.current.drop(e)}
       onFocus={() => ops.setActive(s.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ops.addShotAfter(s.id) } }}>
       <span className="grip" title={t.drag} onMouseDown={() => setDraggable(true)} onMouseUp={() => setDraggable(false)}><Icon name="grip" size={16} /></span>
       <b className="no">{no}</b>
-      {on('frame') && <Frame projectId={p.id} image={s.image} ratio={r} onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />}
-      {on('size') && <input list="sizes" value={caps(s.size)} onChange={(e) => set({ size: caps(e.target.value) })} />}
+      {on('frame') && <Frame projectId={pid} image={s.image} ratio={r} onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />}
+      {on('size') && <input list="sizes" autoComplete="off" value={caps(s.size)} onChange={(e) => set({ size: caps(e.target.value) })}
+        onBlur={(e) => { const v = tidySize(e.target.value); if (v !== s.size) { glow(e.target); set({ size: v }) } }} />}
       {on('angle') && (
         <select value={s.angle} onChange={(e) => set({ angle: e.target.value })}>
           <option value="" />
@@ -154,7 +162,8 @@ function Row({ p, s, no, r, ops, on, dropBefore, dropAfter, onGrab, onOver, onDr
           {MOVES.map((a) => <option key={a} value={a}>{val(a)}</option>)}
         </select>
       )}
-      {on('lens') && <input list="lenses" value={s.lens} onChange={(e) => set({ lens: e.target.value })} />}
+      {on('lens') && <input list="lenses" autoComplete="off" value={s.lens} onChange={(e) => set({ lens: e.target.value })}
+        onBlur={(e) => { const v = tidyLens(e.target.value); if (v !== s.lens) { glow(e.target); set({ lens: v }) } }} />}
       <textarea rows={1} value={s.description} placeholder={t.descPh} onChange={(e) => set({ description: e.target.value })} />
       {on('cast') && <textarea rows={1} value={s.cast} onChange={(e) => set({ cast: e.target.value })} />}
       {on('duration') && <Duration value={s.duration} onChange={(duration) => set({ duration })} />}
@@ -163,7 +172,7 @@ function Row({ p, s, no, r, ops, on, dropBefore, dropAfter, onGrab, onOver, onDr
       <button className="tool small row-x" title={t.remove} onClick={() => ops.removeShot(s.id)}><Icon name="close" size={15} /></button>
     </div>
   )
-}
+})
 
 function Duration({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   const [text, setText] = useState(fmtDur(value))
