@@ -14,7 +14,7 @@ const el = {
   scene: 'Σκηνή', shot: 'Πλάνο', shots: 'Πλάνα', frame: 'Κάδρο', size: 'Μέγεθος', angle: 'Γωνία', move: 'Κίνηση', lens: 'Φακός',
   description: 'Περιγραφή', cast: 'Ηθοποιοί', duration: 'Διάρκεια', done: 'Γυρίστηκε', total: 'Σύνολο',
   heading: 'π.χ. ΕΣΩΤ. ΚΟΥΖΙΝΑ - ΝΥΧΤΑ', descPh: 'Τι βλέπουμε', addShot: 'Πλάνο', addScene: 'Σκηνή',
-  list: 'Λίστα', board: 'Storyboard', export: 'Εξαγωγή', pdfList: 'PDF λίστα', pdfBoard: 'PDF storyboard', pdfPlan: 'PDF κατόψεις & φώτα', html: 'Ιστοσελίδα (.html)',
+  list: 'Λίστα', board: 'Storyboard', export: 'Εξαγωγή', pdfList: 'PDF λίστα', pdfBoard: 'PDF storyboard', pdfPlan: 'PDF κατόψεις & φώτα', pdfScript: 'PDF σενάριο (τσεκ λίστα)', html: 'Ιστοσελίδα (.html)',
   file: 'Αρχείο .roarlist', fileHint: 'Για να το ανοίξει άλλος στο RoarList',
   duplicate: 'Αντίγραφο', remove: 'Διαγραφή', removeQ: 'Να πάει στον κάδο το shot list;', removeQWeb: 'Να διαγραφεί οριστικά το shot list από τον λογαριασμό σου, με τα καρέ του;',
   privacy: 'Πολιτική απορρήτου', terms: 'Όροι χρήσης', agreeA: 'Με τη δημιουργία λογαριασμού αποδέχεσαι τους', agreeB: 'και την', deleteAccount: 'Για διαγραφή λογαριασμού: RoarMe > Settings > Privacy and Security > Delete My Account.', removeShotQ: 'Να διαγραφεί το πλάνο;', removeSceneQ: 'Να διαγραφεί η σκηνή με όλα τα πλάνα της;',
@@ -64,6 +64,12 @@ const el = {
   mfaTitle: 'Επαλήθευση δύο βημάτων', mfaHint: 'Γράψε τον 6ψήφιο κωδικό από την εφαρμογή επαλήθευσης.', mfaCode: 'Κωδικός επαλήθευσης', verify: 'Επαλήθευση',
   err_code: 'Ο κωδικός δεν είναι σωστός. Δοκίμασε τον καινούργιο.',
  durHint: 'λλ:δδ ή δευτερόλεπτα',
+  sc: {
+    tab: 'Σενάριο', add: 'Παράγραφος', addHint: 'Γράψε το σενάριο της σκηνής, μία παράγραφο τη φορά, και δέσε κάθε παράγραφο με τα πλάνα της.',
+    ph: 'Τι γίνεται σε αυτή την παράγραφο…', shots: 'Πλάνα', noShot: 'Κανένα πλάνο δεν την καλύπτει', loose: 'Πλάνα χωρίς παράγραφο',
+    checked: 'τσεκαρισμένες', open: 'Μόνο όσα μένουν', all: 'Όλα', remove: 'Σβήσε την παράγραφο', removeQ: 'Να σβηστεί η παράγραφος;',
+    tick: 'Τσεκαρισμένο', empty: 'Χωρίς σενάριο ακόμα.', split: 'Σπάσε σε παραγράφους', splitHint: 'Επικόλλησε όλο το κείμενο της σκηνής· κάθε κενή γραμμή γίνεται νέα παράγραφος.',
+  },
   pl: {
     tab: 'Κάτοψη & φώτα', make: 'Φτιάξε κάτοψη', makeHint: 'Σύρε εδώ φωτογραφία ρεπεράζ ή σκίτσο του χώρου, ή ξεκίνα σε πλέγμα.', grid: 'Ξεκίνα σε πλέγμα',
     base: 'Εικόνα βάσης', baseSet: 'Βάλε εικόνα βάσης', baseClear: 'Μόνο πλέγμα', asBase: 'Ως βάση', photos: 'Φωτογραφίες ρεπεράζ', addPhotos: 'Πρόσθεσε φωτογραφίες',
@@ -89,7 +95,7 @@ const en: typeof el = {
   scene: 'Scene', shot: 'Shot', shots: 'Shots', frame: 'Frame', size: 'Size', angle: 'Angle', move: 'Movement', lens: 'Lens',
   description: 'Description', cast: 'Cast', duration: 'Duration', done: 'Shot', total: 'Total',
   heading: 'e.g. INT. KITCHEN - NIGHT', descPh: 'What we see', addShot: 'Shot', addScene: 'Scene',
-  list: 'List', board: 'Storyboard', export: 'Export', pdfList: 'PDF list', pdfBoard: 'PDF storyboard', pdfPlan: 'PDF floor plans & lights', html: 'Web page (.html)',
+  list: 'List', board: 'Storyboard', export: 'Export', pdfList: 'PDF list', pdfBoard: 'PDF storyboard', pdfPlan: 'PDF floor plans & lights', pdfScript: 'PDF script (checklist)', html: 'Web page (.html)',
   file: '.roarlist file', fileHint: 'For someone else to open in RoarList',
   duplicate: 'Duplicate', remove: 'Delete', removeQ: 'Move this shot list to the trash?', removeQWeb: 'Delete this shot list and its frames from your account for good?',
   privacy: 'Privacy Policy', terms: 'Terms', agreeA: 'By creating an account you agree to the', agreeB: 'and the', deleteAccount: 'To delete your account: RoarMe > Settings > Privacy and Security > Delete My Account.', removeShotQ: 'Delete this shot?', removeSceneQ: 'Delete this scene and all its shots?',
@@ -139,6 +145,12 @@ const en: typeof el = {
   mfaTitle: 'Two-step verification', mfaHint: 'Type the 6-digit code from your authenticator app.', mfaCode: 'Verification code', verify: 'Verify',
   err_code: 'That code is not right. Try the new one.',
  durHint: 'mm:ss or seconds',
+  sc: {
+    tab: 'Script', add: 'Paragraph', addHint: 'Write the scene, one paragraph at a time, and tie each paragraph to its shots.',
+    ph: 'What happens in this paragraph…', shots: 'Shots', noShot: 'No shot covers it', loose: 'Shots with no paragraph',
+    checked: 'checked', open: 'Only what is left', all: 'All', remove: 'Delete the paragraph', removeQ: 'Delete this paragraph?',
+    tick: 'Checked', empty: 'No script yet.', split: 'Split into paragraphs', splitHint: 'Paste the whole scene; every blank line starts a new paragraph.',
+  },
   pl: {
     tab: 'Plan & lights', make: 'Make a floor plan', makeHint: 'Drop a recce photo or a sketch of the space here, or start on a grid.', grid: 'Start on a grid',
     base: 'Picture underneath', baseSet: 'Set the picture underneath', baseClear: 'Grid only', asBase: 'Use as plan', photos: 'Recce photos', addPhotos: 'Add photos',
@@ -174,6 +186,7 @@ export const printLabels = (): PrintLabels => ({
   shots: t.shots, total: t.total, done: t.done, values: t.values,
   plan: { ...Object.fromEntries(Object.entries(t.pl).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
     ...Object.fromEntries(Object.entries(t.pl.roles).map(([k, v]) => [`role_${k}`, v])), ...Object.fromEntries(Object.entries(t.pl.kinds).map(([k, v]) => [`kind_${k}`, v])) },
+  script: Object.fromEntries(Object.entries(t.sc).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
   paper: settings().paper,
   hide: COLS.filter((c) => settings().columns[c] === false || (c === 'frame' && !settings().pdfFrames)),
 })

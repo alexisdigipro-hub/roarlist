@@ -44,12 +44,22 @@ export type Plan = {
   notes: string       // the scene's light: time of day, mood, what to avoid ("no frames towards the door after 17:00")
 }
 
+// The script, paragraph by paragraph (Alex, 10 Dec 2026: "a tab like the storyboard with the script per scene,
+// paragraph by paragraph, so I can tick whether I forgot something"): each paragraph says which shots cover it.
+export type ScriptPara = {
+  id: string
+  text: string
+  shots: string[]     // the shots that cover it, by number (1A, 1B)
+  done: boolean       // ticked: checked, nothing forgotten
+}
+
 export type Scene = {
   id: string
   number: string      // "1", "12A"…
   heading: string     // INT. KITCHEN - NIGHT
   shots: Shot[]
   plan?: Plan         // the floor plan with cameras and lights, when the scene has one
+  script?: ScriptPara[] // the scene's script, paragraph by paragraph
 }
 
 export type Project = {
@@ -69,18 +79,19 @@ export type Project = {
 
 export type ProjectSummary = { id: string; title: string; date: string; updatedAt: number; shots: number; done: number; cover: string }
 
-export type PrintMode = 'list' | 'board' | 'plan'
+export type PrintMode = 'list' | 'board' | 'plan' | 'script'
 
 // the words the printed page needs, in the app's language
 export type PrintLabels = Record<'scene' | 'shot' | 'frame' | 'size' | 'angle' | 'move' | 'lens' | 'description' | 'cast' | 'duration'
   | 'notes' | 'client' | 'director' | 'dop' | 'date' | 'shots' | 'total' | 'done', string> & {
   plan?: Record<string, string> // the floor plan's words (cameras, lights, Kelvin…)
+  script?: Record<string, string> // the script tab's words
   values: Record<string, string>
   paper?: 'A4' | 'Letter'
   hide?: string[] // columns left out: frame, size, angle, move, lens, cast, duration, notes
 }
 
-export type MenuCommand = 'new' | 'import' | 'export-pdf' | 'export-board' | 'export-plan' | 'export-html' | 'export-file' | 'add-scene' | 'add-shot' | 'settings'
+export type MenuCommand = 'new' | 'import' | 'export-pdf' | 'export-board' | 'export-plan' | 'export-script' | 'export-html' | 'export-file' | 'add-scene' | 'add-shot' | 'settings'
 
 export interface ListApi {
   platform: string // darwin, win32… or 'web'
