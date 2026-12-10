@@ -43,7 +43,8 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
 
   const P = L.plan || {}
   const pw = (k: string, d: string) => P[k] || d
-  const body = (mode === 'plan' ? p.scenes.filter((sc) => sc.plan) : p.scenes).map((sc) => {
+  const S = L.script || {}
+  const body = (mode === 'plan' ? p.scenes.filter((sc) => sc.plan) : mode === 'script' ? p.scenes.filter((sc) => sc.script?.length) : p.scenes).map((sc) => {
     const head = `<h2><b>${esc(L.scene)} ${esc(sc.number)}</b>${sc.heading ? ` ${esc(caps(sc.heading))}` : ''}${mode === 'plan' && sc.plan?.block ? `<span class="block">${esc(sc.plan.block)}</span>` : ''}</h2>`
     if (mode === 'plan' && sc.plan) {
       const pl = sc.plan
@@ -59,6 +60,15 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
       return `<section class="plan-sec">${head}<div class="plan-row">
         <div class="plan-fig${pl.image ? '' : ' grid'}" style="aspect-ratio:${pl.ratio}; width: min(100%, ${Math.round(135 * pl.ratio)}mm)">${pl.image ? `<img src="${esc(img(pl.image))}" alt="">` : ''}${planSvg(pl, { grid: !pl.image })}</div>
         <div class="plan-info">${tables}</div></div></section>`
+    }
+    if (mode === 'script') {
+      const nos = sc.shots.map((_, i) => shotNo(sc.number, i))
+      const used = new Set((sc.script || []).flatMap((x) => x.shots))
+      const loose = nos.filter((n) => !used.has(n))
+      return `<section>${head}<table class="st"><tbody>${(sc.script || []).map((x, i) => `<tr class="${x.done ? 'is-done' : ''}">
+        <td class="c-ok">${x.done ? '✓' : '<span class="box"></span>'}</td><td class="c-no">${i + 1}</td><td>${br(x.text)}</td>
+        <td class="c-sh">${x.shots.length ? esc(x.shots.join(' ')) : `<span class="miss">${esc(S.noShot || '—')}</span>`}</td></tr>`).join('')}</tbody></table>
+        ${loose.length ? `<p class="loose"><i>${esc(caps(S.loose || 'Shots with no paragraph'))}</i>${esc(loose.join(' '))}</p>` : ''}</section>`
     }
     if (mode === 'board') {
       return `<section>${head}<div class="board">${sc.shots.map((s, i) => `
@@ -103,6 +113,8 @@ tr { break-inside: avoid; }
 .c-fr .frame { width: 116px; }
 .frame { aspect-ratio: ${r}; background: #f1ede4; border-radius: 3px; overflow: hidden; display: grid; place-items: center; }
 .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st td { font-size: 10pt; } .st .c-no { width: 26px; color: #8a857b; } .st .c-sh { width: 140px; font-weight: 600; white-space: normal; }
+.miss { color: #d40000; font-weight: 400; font-size: 8.5pt; } .loose { margin: 6px 0 0; color: #d40000; } .loose i { font-style: normal; text-transform: uppercase; font-size: 7.5pt; letter-spacing: .08em; margin-right: 8px; }
 .box { display: inline-block; width: 10px; height: 10px; border: 1px solid #b9b3a6; border-radius: 2px; }
 .is-done td, .is-done figcaption { color: #8a857b; }
 .board { display: grid; grid-template-columns: repeat(${r < 1 ? 5 : 3}, 1fr); gap: 12px 14px; }

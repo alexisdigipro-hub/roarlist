@@ -25,6 +25,15 @@ export const newScene = (n: number): Scene => ({ id: crypto.randomUUID(), number
 // every picture a project uses: the shots' frames, the floor plans' pictures and recce photos
 export const imagesOf = (p: Project) => [...new Set(p.scenes.flatMap((sc) => [...sc.shots.map((s) => s.image), sc.plan?.image || '', ...(sc.plan?.photos || [])]).filter(Boolean))]
 
+const script = (raw: any) => {
+  if (!Array.isArray(raw)) return {}
+  const s = (x: any, n: number) => (typeof x === 'string' ? x.slice(0, n) : '')
+  return { script: raw.slice(0, 200).map((p: any, i: number) => ({
+    id: s(p?.id, 60) || `p${i + 1}`, text: s(p?.text, 6000),
+    shots: (Array.isArray(p?.shots) ? p.shots : typeof p?.shots === 'string' ? p.shots.split(/[\s,]+/) : []).map((x: any) => s(String(x ?? ''), 12).trim()).filter(Boolean).slice(0, 60),
+    done: !!p?.done,
+  })) }
+}
 const plan = (raw: any) => { const pl = cleanPlan(raw, (f) => IMG.test(f)); return pl ? { plan: pl } : {} }
 
 // whatever comes from disk or a file someone sent: keep only what a project has, with the right types
@@ -38,7 +47,7 @@ export function clean(raw: any, id: string): Project {
   return {
     id, title: str(raw?.title), client: str(raw?.client), director: str(raw?.director), dop: str(raw?.dop),
     date: /^\d{4}-\d{2}-\d{2}$/.test(str(raw?.date)) ? raw.date : '', aspect: str(raw?.aspect) || '16:9', notes: str(raw?.notes),
-    scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map((sc: any) => ({ id: str(sc?.id) || crypto.randomUUID(), number: str(sc?.number), heading: str(sc?.heading), shots: shots(sc?.shots), ...plan(sc?.plan) })),
+    scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map((sc: any) => ({ id: str(sc?.id) || crypto.randomUUID(), number: str(sc?.number), heading: str(sc?.heading), shots: shots(sc?.shots), ...plan(sc?.plan), ...script(sc?.script) })),
     order: (Array.isArray(raw?.order) ? raw.order : []).filter((x: any) => typeof x === 'string'),
     createdAt: Number(raw?.createdAt) || Date.now(), updatedAt: Number(raw?.updatedAt) || Date.now(),
   }
