@@ -3,18 +3,24 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project, Scene, Shot } from '../../shared/api'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
+import { caps } from '../../shared/caps'
 import { ANGLES, MOVES, SIZES, t, val } from '../i18n'
 import { moveShot, parseDur } from '../model'
+import { get, set as setSetting } from '../settings'
 import { useSettings } from '../useSettings'
 import type { Ops } from '../App'
 import { Frame } from './Frame'
 import { Icon } from './Icon'
+import { CapsInput } from '../ui'
 
 const LENSES = ['14mm', '18mm', '24mm', '28mm', '35mm', '40mm', '50mm', '65mm', '85mm', '100mm', '135mm']
 
 type Drop = { scene: string; index: number } | null
 
 // the list's columns and their widths; Settings can hide the optional ones
+// the narrowest a dragged column may get
+const MIN: Record<string, number> = { frame: 60, size: 40, angle: 60, move: 60, lens: 50, description: 120, cast: 60, duration: 44, notes: 80 }
+const setWidths = (widths: Record<string, number>) => setSetting({ widths })
 const WIDTH: [string, string][] = [
   ['grip', '18px'], ['no', '40px'], ['frame', '112px'], ['size', '62px'], ['angle', '112px'], ['move', '112px'], ['lens', '70px'],
   ['description', 'minmax(200px, 1.7fr)'], ['cast', 'minmax(90px, .8fr)'], ['duration', '58px'], ['notes', 'minmax(120px, 1fr)'], ['done', '26px'], ['x', '28px'],
@@ -26,7 +32,34 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   const r = ratio(p.aspect)
   const st = useSettings()
   const on = (c: string) => st.columns[c] !== false
-  const cols = WIDTH.filter(([c]) => on(c)).map(([, w]) => w).join(' ')
+  // widths dragged in the header (Alex, 10 Dec 2026: "drag left and right, things get cut"); while dragging they live
+  // here, on letting go they go to the settings (this browser and the account)
+  const [live, setLive] = useState<Record<string, number>>({})
+  const widths = { ...st.widths, ...live }
+  const shownCols = WIDTH.filter(([c]) => on(c))
+  const cols = shownCols.map(([c, w]) => (widths[c] ? (c === 'description' ? `minmax(${widths[c]}px, 1fr)` : `${widths[c]}px`) : w)).join(' ')
+  const minW = shownCols.reduce((sum, [c, w]) => sum + (widths[c] || Number(/(\d+)px/.exec(w)?.[1] || 0)), 0) + 8 * (shownCols.length - 1) + 16
+  const grip = (c: string) => (
+    <i className="col-grip" title={t.dragWidth}
+      onDoubleClick={() => { const { [c]: _, ...rest } = st.widths; setWidths(rest) }}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        const cell = (e.currentTarget.parentElement as HTMLElement)
+        const x0 = e.clientX, w0 = cell.getBoundingClientRect().width
+        const min = MIN[c] ?? 40
+        let w = w0
+        const move = (ev: PointerEvent) => { w = Math.round(Math.max(min, Math.min(900, w0 + ev.clientX - x0))); setLive({ [c]: w }) }
+        const up = () => {
+          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+          document.documentElement.classList.remove('col-resizing')
+          setLive({})
+          if (w !== w0) setWidths({ ...get().widths, [c]: w })
+        }
+        document.documentElement.classList.add('col-resizing')
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+      }} />
+  )
+  const head = (c: string, label: string) => <span className="col-head">{caps(label)}{grip(c)}</span>
 
   const overRow = (e: React.DragEvent, sc: Scene, i: number) => {
     if (!dragging.current) return
@@ -42,7 +75,7 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   }
 
   return (
-    <div className="scenes" style={{ '--cols': cols } as React.CSSProperties} onDragEnd={() => { dragging.current = null; setDrop(null) }}>
+    <div className="scenes" style={{ '--cols': cols, '--min-w': `${minW}px` } as React.CSSProperties} onDragEnd={() => { dragging.current = null; setDrop(null) }}>
       <datalist id="sizes">{SIZES.map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="lenses">{LENSES.map((s) => <option key={s} value={s} />)}</datalist>
       {p.scenes.map((sc, si) => (
@@ -50,11 +83,11 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
           <div className="scene-head"
             onDragOver={(e) => { if (dragging.current) { e.preventDefault(); setDrop({ scene: sc.id, index: 0 }) } }}
             onDrop={(e) => { e.preventDefault(); finish() }}>
-            <span className="scene-tag">{t.scene}</span>
+            <span className="scene-tag">{caps(t.scene)}</span>
             <input className="scene-no" value={sc.number} size={Math.max(2, sc.number.length)}
               onChange={(e) => ops.edit((x) => ({ ...x, scenes: x.scenes.map((s) => (s.id === sc.id ? { ...s, number: e.target.value } : s)) }))} />
-            <input className="scene-heading grow" value={sc.heading} placeholder={t.heading}
-              onChange={(e) => ops.edit((x) => ({ ...x, scenes: x.scenes.map((s) => (s.id === sc.id ? { ...s, heading: e.target.value } : s)) }))} />
+            <CapsInput className="scene-heading grow" value={sc.heading} placeholder={t.heading}
+              onValue={(heading) => ops.edit((x) => ({ ...x, scenes: x.scenes.map((s) => (s.id === sc.id ? { ...s, heading } : s)) }))} />
             <span className="muted small">{sc.shots.length} {t.shots.toLowerCase()}</span>
             <button className="tool small" title={t.moveUp} disabled={si === 0} onClick={() => ops.moveScene(sc.id, -1)}><Icon name="up" size={16} /></button>
             <button className="tool small" title={t.moveDown} disabled={si === p.scenes.length - 1} onClick={() => ops.moveScene(sc.id, 1)}><Icon name="down" size={16} /></button>
@@ -62,9 +95,9 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
           </div>
 
           <div className="grid-head">
-            <span /><span>#</span>{on('frame') && <span>{t.frame}</span>}{on('size') && <span>{t.size}</span>}{on('angle') && <span>{t.angle}</span>}
-            {on('move') && <span>{t.move}</span>}{on('lens') && <span>{t.lens}</span>}<span>{t.description}</span>{on('cast') && <span>{t.cast}</span>}
-            {on('duration') && <span>{t.duration}</span>}{on('notes') && <span>{t.notes}</span>}<span title={t.done}><Icon name="check" size={14} /></span><span />
+            <span /><span>#</span>{on('frame') && head('frame', t.frame)}{on('size') && head('size', t.size)}{on('angle') && head('angle', t.angle)}
+            {on('move') && head('move', t.move)}{on('lens') && head('lens', t.lens)}{head('description', t.description)}{on('cast') && head('cast', t.cast)}
+            {on('duration') && head('duration', t.duration)}{on('notes') && head('notes', t.notes)}<span title={t.done}><Icon name="check" size={14} /></span><span />
           </div>
 
           {sc.shots.map((s, i) => (
@@ -108,7 +141,7 @@ function Row({ p, s, no, r, ops, on, dropBefore, dropAfter, onGrab, onOver, onDr
       <span className="grip" title={t.drag} onMouseDown={() => setDraggable(true)} onMouseUp={() => setDraggable(false)}><Icon name="grip" size={16} /></span>
       <b className="no">{no}</b>
       {on('frame') && <Frame projectId={p.id} image={s.image} ratio={r} onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />}
-      {on('size') && <input list="sizes" value={s.size} onChange={(e) => set({ size: e.target.value.toUpperCase() })} />}
+      {on('size') && <input list="sizes" value={caps(s.size)} onChange={(e) => set({ size: caps(e.target.value) })} />}
       {on('angle') && (
         <select value={s.angle} onChange={(e) => set({ angle: e.target.value })}>
           <option value="" />

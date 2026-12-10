@@ -300,3 +300,13 @@ input[type='range'] { accent-color: var(--accent); width: 160px; }
   .set-row { flex-wrap: wrap; }
   .set-ctl { max-width: 100%; }
 }
+/* Column widths dragged in the list's header (Alex, 10 Dec 2026): a thin divider at each name's right edge */
+.scenes { min-width: max(760px, var(--min-w, 0px)); }
+.scenes:has(.board) { min-width: 0; }
+.col-head { position: relative; min-width: 0; white-space: nowrap; overflow: visible; }
+.col-grip { position: absolute; top: -4px; bottom: -4px; right: -8px; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.col-grip::after { content: ''; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 2px; border-radius: 2px; background: var(--edge-2); opacity: 0; transition: opacity .15s, background .15s; }
+.grid-head:hover .col-grip::after { opacity: 1; }
+.col-grip:hover::after, html.col-resizing .col-grip:active::after { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
+html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+@media (hover: none) { .col-grip::after { opacity: .6; } .col-grip { width: 16px; right: -12px; } }

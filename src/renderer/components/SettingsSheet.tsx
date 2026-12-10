@@ -1,16 +1,17 @@
 // Settings, laid out like RoarMe's: pages in groups on the left (the chosen one lit by the lens), each page with a hero
 // line and boxes of rows. Appearance carries RoarMe's look settings; the rest is RoarList's own.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isWeb } from '../api'
 import { sb, user } from '../cloud'
 import { ASPECTS, LEGAL, t } from '../i18n'
-import { ACCENTS, COLUMNS, FONTS, THEMES, TEXT_SIZES, revealFrom, set, type Settings } from '../settings'
+import { ACCENTS, COLUMNS, FONTS, SAMPLE, THEMES, TEXT_SIZES, loadSamples, revealFrom, sampleStack, set, type Settings } from '../settings'
 import { Lens } from '../ui'
+import { caps } from '../../shared/caps'
 import { useSettings } from '../useSettings'
 import { authError } from './Auth'
 import { Icon } from './Icon'
 
-const VERSION = '0.4.4'
+const VERSION = '0.4.5'
 type Page = 'account' | 'general' | 'appearance' | 'language' | 'lists' | 'pdf' | 'keys'
 
 // [id, title, colour, icon, hero line, group]
@@ -45,7 +46,7 @@ export function SettingsSheet({ onClose, start = 'appearance' }: { onClose: () =
         <div className="set-body">
           <button className="tool set-close" title={t.close} onClick={onClose}><Icon name="close" size={18} /></button>
           <section key={page}>
-            <h3>{cur[1]}</h3>
+            <h3>{caps(cur[1])}</h3>
             <div className="set-hero" style={{ '--c': cur[2] } as React.CSSProperties}><i><Icon name={cur[3]} size={26} /></i><p>{cur[4]}</p></div>
             {page === 'account' && <Account />}
             {page === 'general' && <General s={s} />}
@@ -64,7 +65,7 @@ export function SettingsSheet({ onClose, start = 'appearance' }: { onClose: () =
 function Box({ title, note, children }: { title?: string; note?: string; children: React.ReactNode }) {
   return (
     <>
-      {title && <h4>{title}</h4>}
+      {title && <h4>{caps(title)}</h4>}
       <div className="set-box">{children}</div>
       {note && <p className="set-note">{note}</p>}
     </>
@@ -150,12 +151,8 @@ function Appearance({ s }: { s: Settings }) {
           <input type="range" min={0} max={TEXT_SIZES.length - 1} value={s.textSize} onChange={(e) => set({ textSize: Number(e.target.value) })} />
           <span className="muted">A</span>
         </Row>
-        <Row label={t.font}>
-          <select className="set-select" value={s.font} onChange={(e) => set({ font: e.target.value })}>
-            {FONTS.map(([k, name, stack]) => <option key={k} value={k} style={{ fontFamily: stack }}>{name}</option>)}
-          </select>
-        </Row>
       </Box>
+      <Fonts s={s} />
       <Box title={t.layout}>
         <Row label={t.spacing}>
           <Seg value={s.density} options={[['tight', t.tight], ['standard', t.standard], ['relaxed', t.relaxed]]} onChange={(density) => set({ density })} />
@@ -171,6 +168,25 @@ function Appearance({ s }: { s: Settings }) {
         <Row label={t.focusRings} hint={t.focusHint}><Switch on={s.focusRings} onChange={(focusRings) => set({ focusRings })} /></Row>
       </Box>
     </>
+  )
+}
+
+// the fonts as tiles, each written in itself (Alex, 10 Dec 2026: about 20 Greek fonts from Google, picked in the app);
+function Fonts({ s }: { s: Settings }) {
+  useEffect(() => { loadSamples() }, [])
+  return (
+    <Box title={t.font} note={t.fontNote}>
+      <div className="set-row">
+        <div className="font-grid">
+          {FONTS.map(([k, name]) => (
+            <button key={k} className={`font-tile${s.font === k ? ' on' : ''}`} onClick={() => set({ font: k })}>
+              <span className="fs" style={{ fontFamily: sampleStack(k) }}>{SAMPLE}</span>
+              <span className="fn">{name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Box>
   )
 }
 
@@ -204,6 +220,11 @@ function Lists({ s }: { s: Settings }) {
             <Switch on={s.columns[c] !== false} onChange={(v) => set({ columns: { ...s.columns, [c]: v } })} />
           </Row>
         ))}
+      </Box>
+      <Box note={t.widthsHint}>
+        <Row label={t.widths}>
+          <button className="pill small" disabled={!Object.keys(s.widths || {}).length} onClick={() => set({ widths: {} })}>{t.widthsReset}</button>
+        </Row>
       </Box>
     </>
   )

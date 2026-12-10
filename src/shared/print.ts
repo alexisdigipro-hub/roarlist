@@ -1,5 +1,6 @@
 // The printed shot list: one HTML page that becomes the PDF (A4 landscape) or the shareable .html file.
 import type { PrintLabels, PrintMode, Project, Shot } from './api'
+import { caps } from './caps'
 
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const br = (s: string) => esc(s).replace(/\n/g, '<br>')
@@ -27,20 +28,20 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
   const v = (k: string) => (k ? L.values[k] || k : '')
   const on = (col: string) => !(L.hide || []).includes(col)
   const cell = (col: string, html: string, cls = '') => (on(col) ? `<td${cls ? ` class="${cls}"` : ''}>${html}</td>` : '')
-  const th = (col: string, label: string, cls = '') => (on(col) ? `<th${cls ? ` class="${cls}"` : ''}>${esc(label)}</th>` : '')
+  const th = (col: string, label: string, cls = '') => (on(col) ? `<th${cls ? ` class="${cls}"` : ''}>${esc(caps(label))}</th>` : '')
   const t = totals(p)
   const meta = [
-    p.client && `<span><i>${esc(L.client)}</i>${esc(p.client)}</span>`,
-    p.director && `<span><i>${esc(L.director)}</i>${esc(p.director)}</span>`,
-    p.dop && `<span><i>${esc(L.dop)}</i>${esc(p.dop)}</span>`,
-    p.date && `<span><i>${esc(L.date)}</i>${esc(new Date(p.date + 'T12:00').toLocaleDateString())}</span>`,
-    `<span><i>${esc(L.shots)}</i>${t.shots}${t.secs ? ` · ${fmtDur(t.secs)}` : ''}</span>`,
+    p.client && `<span><i>${esc(caps(L.client))}</i>${esc(p.client)}</span>`,
+    p.director && `<span><i>${esc(caps(L.director))}</i>${esc(p.director)}</span>`,
+    p.dop && `<span><i>${esc(caps(L.dop))}</i>${esc(p.dop)}</span>`,
+    p.date && `<span><i>${esc(caps(L.date))}</i>${esc(new Date(p.date + 'T12:00').toLocaleDateString())}</span>`,
+    `<span><i>${esc(caps(L.shots))}</i>${t.shots}${t.secs ? ` · ${fmtDur(t.secs)}` : ''}</span>`,
   ].filter(Boolean).join('')
   const frame = (s: Shot) => s.image ? `<img src="${esc(img(s.image))}" alt="">` : ''
   const tech = (s: Shot) => [on('size') && s.size, on('angle') && v(s.angle), on('move') && v(s.move), on('lens') && s.lens].filter(Boolean).map((x) => esc(String(x))).join(' · ')
 
   const body = p.scenes.map((sc) => {
-    const head = `<h2><b>${esc(L.scene)} ${esc(sc.number)}</b>${sc.heading ? ` ${esc(sc.heading)}` : ''}</h2>`
+    const head = `<h2><b>${esc(L.scene)} ${esc(sc.number)}</b>${sc.heading ? ` ${esc(caps(sc.heading))}` : ''}</h2>`
     if (mode === 'board') {
       return `<section>${head}<div class="board">${sc.shots.map((s, i) => `
         <figure class="${s.done ? 'is-done' : ''}">
@@ -50,8 +51,8 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
         </figure>`).join('')}</div></section>`
     }
     return `<section>${head}<table>
-      <thead><tr><th class="c-no">${esc(L.shot)}</th>${th('frame', L.frame, 'c-fr')}${th('size', L.size)}${th('angle', L.angle)}${th('move', L.move)}
-      ${th('lens', L.lens)}<th class="c-desc">${esc(L.description)}</th>${th('cast', L.cast)}${th('duration', L.duration)}${th('notes', L.notes, 'c-notes')}<th class="c-ok"></th></tr></thead>
+      <thead><tr><th class="c-no">${esc(caps(L.shot))}</th>${th('frame', L.frame, 'c-fr')}${th('size', L.size)}${th('angle', L.angle)}${th('move', L.move)}
+      ${th('lens', L.lens)}<th class="c-desc">${esc(caps(L.description))}</th>${th('cast', L.cast)}${th('duration', L.duration)}${th('notes', L.notes, 'c-notes')}<th class="c-ok"></th></tr></thead>
       <tbody>${sc.shots.map((s, i) => `<tr class="${s.done ? 'is-done' : ''}">
         <td class="c-no"><b>${esc(shotNo(sc.number, i))}</b></td>${cell('frame', s.image ? `<div class="frame">${frame(s)}</div>` : '', 'c-fr')}
         ${cell('size', esc(s.size))}${cell('angle', esc(v(s.angle)))}${cell('move', esc(v(s.move)))}${cell('lens', esc(s.lens))}
@@ -60,7 +61,7 @@ export function printHtml(p: Project, mode: PrintMode, L: PrintLabels, img: (fil
   }).join('')
 
   const r = ratio(p.aspect)
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  return `<!doctype html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title || 'RoarList')}</title><style>
 @page { size: ${L.paper === 'Letter' ? 'letter' : 'A4'} landscape; margin: 12mm 12mm 14mm; }
 * { box-sizing: border-box; }
