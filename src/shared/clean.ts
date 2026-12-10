@@ -19,6 +19,7 @@ export function clean(raw: any, id: string): Project {
     id, title: str(raw?.title), client: str(raw?.client), director: str(raw?.director), dop: str(raw?.dop),
     date: /^\d{4}-\d{2}-\d{2}$/.test(str(raw?.date)) ? raw.date : '', aspect: str(raw?.aspect) || '16:9', notes: str(raw?.notes),
     scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map((sc: any) => ({ id: str(sc?.id) || crypto.randomUUID(), number: str(sc?.number), heading: str(sc?.heading), shots: shots(sc?.shots) })),
+    order: (Array.isArray(raw?.order) ? raw.order : []).filter((x: any) => typeof x === 'string'),
     createdAt: Number(raw?.createdAt) || Date.now(), updatedAt: Number(raw?.updatedAt) || Date.now(),
   }
 }
