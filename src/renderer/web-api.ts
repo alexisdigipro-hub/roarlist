@@ -6,6 +6,7 @@ import type { ListApi, PrintLabels, PrintMode, Project, ProjectSummary } from '.
 import { IMG, clean, newScene } from '../shared/clean'
 import { printHtml } from '../shared/print'
 import { sb, uid as me } from './cloud'
+import { idbDel, idbGet, idbSet, local } from './cache'
 
 const BUCKET = 'roarlist-images'
 const uid = () => crypto.randomUUID()
@@ -18,32 +19,75 @@ function must<T>(r: { data: T; error: any }): T {
   return r.data
 }
 
+// a picture: from this session, else from this device's memory, else from the bucket (then kept on the device;
+// its name is new for every upload, so a kept copy is never out of date)
+const inflight = new Map<string, Promise<Blob | undefined>>()
+const imgKey = (key: string) => `img:${me()}/${key}`
 async function blobOf(pid: string, file: string): Promise<Blob | undefined> {
   const key = `${pid}/${file}`
   if (blobs.has(key)) return blobs.get(key)
-  const { data } = await sb.storage.from(BUCKET).download(path(pid, file))
-  if (data) blobs.set(key, data)
-  return data || undefined
+  if (inflight.has(key)) return inflight.get(key)
+  const job = (async () => {
+    const kept = await idbGet<Blob>(imgKey(key))
+    if (kept) { blobs.set(key, kept); return kept }
+    const { data } = await sb.storage.from(BUCKET).download(path(pid, file))
+    if (data) { blobs.set(key, data); idbSet(imgKey(key), data) }
+    return data || undefined
+  })()
+  inflight.set(key, job)
+  try { return await job } finally { inflight.delete(key) }
 }
 const toDataUrl = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(''); r.readAsDataURL(b) })
 const b64 = (data: string) => data.slice(data.indexOf(',') + 1)
 const imagesIn = (p: Project) => [...new Set(p.scenes.flatMap((sc) => sc.shots.map((s) => s.image)).filter(Boolean))]
 
-function summary(p: Project): ProjectSummary {
+export function summary(p: Project): ProjectSummary {
   let shots = 0, done = 0, cover = ''
   for (const sc of p.scenes) for (const s of sc.shots) { shots++; if (s.done) done++; if (!cover && s.image) cover = s.image }
   return { id: p.id, title: p.title, date: p.date, updatedAt: p.updatedAt, shots, done, cover }
 }
 
+// RoarList's memory on this device (Alex, 10 Dec 2026: "fast, smart, with memory"): every list of the account, whole,
+// as last read or saved; the page opens from here at once and catches up with the cloud behind it
+const full = new Map<string, Project>()
+const listsKey = () => `lists:${me()}`
+let keepTimer: ReturnType<typeof setTimeout> | undefined
+function keep() {
+  clearTimeout(keepTimer)
+  keepTimer = setTimeout(() => { idbSet(listsKey(), [...full.values()]) }, 800)
+}
+function remember(p: Project) { full.set(p.id, p); keep() }
+
+// what was typed and not saved yet stays in localStorage until the cloud has it
+const PENDING = () => `roarlist-pending:${me()}:`
+const pending = (id: string) => local.get<Project | null>(PENDING() + id, null)
+
 async function get(id: string): Promise<Project | null> {
   const row = must(await sb.from('roarlist_projects').select('data').eq('id', id).maybeSingle())
-  return row ? clean(row.data, id) : null
+  const p = row ? clean(row.data, id) : null
+  if (p && !pending(id)) remember(p)
+  return p
 }
 
 async function save(p: Project) {
   const data = { ...clean(p, p.id), updatedAt: Date.now() }
+  local.set(PENDING() + p.id, data)
+  remember(data)
   const updated = must(await sb.from('roarlist_projects').update({ data }).eq('id', p.id).select('id'))
   if (!updated?.length) must(await sb.from('roarlist_projects').insert({ id: p.id, data }))
+  // a newer edit may have been kept while this one travelled: only this exact version is cleared
+  if (pending(p.id)?.updatedAt === data.updatedAt) local.del(PENDING() + p.id)
+}
+
+// lists typed into while the connection was down go up now (the newer of the two wins)
+async function sendPending(rows: Project[]) {
+  for (const k of local.keys(PENDING())) {
+    const mine = local.get<Project | null>(k, null)
+    if (!mine) { local.del(k); continue }
+    const there = rows.find((x) => x.id === mine.id)
+    if (there && there.updatedAt >= mine.updatedAt) { local.del(k); continue }
+    try { await save(mine) } catch { /* still offline: next time */ }
+  }
 }
 
 async function listFiles(pid: string) {
@@ -52,7 +96,10 @@ async function listFiles(pid: string) {
 }
 
 // pictures no shot uses any more go when the project is opened
+const swept = new Set<string>()
 async function sweep(p: Project) {
+  if (swept.has(p.id)) return // once a session is enough
+  swept.add(p.id)
   const used = new Set(imagesIn(p))
   const gone = (await listFiles(p.id)).filter((f) => !used.has(f))
   if (gone.length) await sb.storage.from(BUCKET).remove(gone.map((f) => path(p.id, f)))
@@ -61,6 +108,7 @@ async function sweep(p: Project) {
 async function putImage(pid: string, name: string, blob: Blob) {
   must(await sb.storage.from(BUCKET).upload(path(pid, name), blob, { contentType: blob.type, upsert: true }))
   blobs.set(`${pid}/${name}`, blob)
+  idbSet(imgKey(`${pid}/${name}`), blob)
 }
 
 function download(name: string, data: BlobPart, type: string) {
@@ -154,8 +202,18 @@ export async function importLegacy(): Promise<number> {
 
 const noop = () => () => {}
 
-export const webApi: ListApi & { update: any } = {
+// what the web store can do beyond the desktop's door: memory on this device (the screens use it when it is there)
+export type Memory = {
+  remembered?(): Promise<ProjectSummary[] | null>
+  peek?(id: string): Project | null
+  all?(): Project[]
+  imageNow?(pid: string, file: string): string
+}
+
+export const webApi: ListApi & Memory & { update: any } = {
   platform: 'web',
+  // a picture already in this session's memory, or ''
+  imageNow(pid: string, file: string) { return urls.get(`${pid}/${file}`) || '' },
   imageSrc(pid, file) {
     const key = `${pid}/${file}`
     const u = urls.get(key)
@@ -169,12 +227,31 @@ export const webApi: ListApi & { update: any } = {
   },
   async list() {
     const rows = must(await sb.from('roarlist_projects').select('id, data').order('updated_at', { ascending: false }))
-    return (rows || []).map((r: any) => summary(clean(r.data, r.id))).sort((a, b) => b.updatedAt - a.updatedAt)
+    let all = (rows || []).map((r: any) => clean(r.data, r.id))
+    if (local.keys(PENDING()).length) {
+      await sendPending(all)
+      all = all.map((x) => pending(x.id) || full.get(x.id) || x)
+    }
+    full.clear()
+    for (const x of all) full.set(x.id, pending(x.id) || x)
+    keep()
+    return [...full.values()].map(summary).sort((a, b) => b.updatedAt - a.updatedAt)
   },
+  // the lists as this device last saw them (and what it typed since), for the first moment
+  async remembered() {
+    if (!me()) return null
+    const kept = await idbGet<Project[]>(listsKey())
+    if (!kept?.length) return null
+    for (const x of kept) full.set(x.id, pending(x.id) || x)
+    return [...full.values()].map(summary).sort((a, b) => b.updatedAt - a.updatedAt)
+  },
+  // a list already in memory, drawn at once while the cloud is asked
+  peek(id: string) { return pending(id) || full.get(id) || null },
+  all() { return [...full.values()] },
   async get(id) {
     const p = await get(id)
     if (p) sweep(p).catch(() => {})
-    return p
+    return pending(id) || p
   },
   async create(title) {
     const now = Date.now()
@@ -194,8 +271,10 @@ export const webApi: ListApi & { update: any } = {
   },
   async remove(id) {
     must(await sb.from('roarlist_projects').delete().eq('id', id))
+    full.delete(id); keep(); local.del(PENDING() + id)
     const files = await listFiles(id)
     if (files.length) await sb.storage.from(BUCKET).remove(files.map((f) => path(id, f)))
+    for (const f of files) idbDel(imgKey(`${id}/${f}`))
   },
   async saveImage(pid, bytes, ext) {
     const e = String(ext).toLowerCase().replace('jpeg', 'jpg')
