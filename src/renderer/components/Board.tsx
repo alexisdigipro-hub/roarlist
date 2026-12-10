@@ -7,7 +7,7 @@ import { t, val } from '../i18n'
 import type { Ops } from '../App'
 import { shown } from '../settings'
 import { useSettings } from '../useSettings'
-import { Frame } from './Frame'
+import { Frame, FrameList } from './Frame'
 import { Icon } from './Icon'
 
 export function Board({ p, ops }: { p: Project; ops: Ops }) {
@@ -15,6 +15,7 @@ export function Board({ p, ops }: { p: Project; ops: Ops }) {
   const st = useSettings() // redraw when the columns change
 
   return (
+    <FrameList.Provider value={{ p, ops }}>
     <div className="scenes">
       {p.scenes.map((sc) => (
         <section key={sc.id} data-scene={sc.id} className="scene">
@@ -29,6 +30,7 @@ export function Board({ p, ops }: { p: Project; ops: Ops }) {
         </section>
       ))}
     </div>
+    </FrameList.Provider>
   )
 }
 
@@ -39,7 +41,7 @@ const Card = memo(function Card({ pid, s, no, r, ops }: { pid: string; s: Shot; 
   }), history)
   return (
     <figure data-shot={s.id} className={`card${s.done ? ' is-done' : ''}`} onFocus={() => ops.setActive(s.id)}>
-      <Frame projectId={pid} image={s.image} ratio={r} big onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />
+      <Frame projectId={pid} image={s.image} shot={s.id} ratio={r} big onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />
       <figcaption>
         <div className="row">
           <b className="no">{no}</b>

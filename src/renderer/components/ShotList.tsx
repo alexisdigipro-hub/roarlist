@@ -9,7 +9,7 @@ import { moveShot, parseDur } from '../model'
 import { get, set as setSetting } from '../settings'
 import { useSettings } from '../useSettings'
 import type { Ops } from '../App'
-import { Frame } from './Frame'
+import { Frame, FrameList } from './Frame'
 import { Icon } from './Icon'
 import { tidyLens, tidySize } from '../smart'
 import { flip } from '../motion'
@@ -86,6 +86,7 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
   h.current.drop = (e) => { e.preventDefault(); finish() }
 
   return (
+    <FrameList.Provider value={{ p, ops }}>
     <div className="scenes" style={{ '--cols': cols, '--min-w': `${minW}px` } as React.CSSProperties} onDragEnd={() => { dragging.current = null; setDrop(null) }}>
       {p.scenes.map((sc, si) => (
         <section key={sc.id} data-scene={sc.id} className="scene">
@@ -121,6 +122,7 @@ export function ShotList({ p, ops }: { p: Project; ops: Ops }) {
       ))}
       <button className="pill add-scene" onClick={() => ops.addScene()}><Icon name="plus" size={16} />{t.addScene}</button>
     </div>
+    </FrameList.Provider>
   )
 }
 
@@ -147,7 +149,7 @@ const Row = memo(function Row({ pid, s, sc, i, no, r, ops, on, dropBefore, dropA
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ops.addShotAfter(s.id) } }}>
       <span className="grip" title={t.drag} onMouseDown={() => setDraggable(true)} onMouseUp={() => setDraggable(false)}><Icon name="grip" size={16} /></span>
       <b className="no">{no}</b>
-      {on('frame') && <Frame projectId={pid} image={s.image} ratio={r} onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />}
+      {on('frame') && <Frame projectId={pid} image={s.image} shot={s.id} ratio={r} onImage={(f) => ops.setImage(s.id, f)} onClear={() => set({ image: '' }, true)} />}
       {on('size') && <input list="sizes" autoComplete="off" value={caps(s.size)} onChange={(e) => set({ size: caps(e.target.value) })}
         onBlur={(e) => { const v = tidySize(e.target.value); if (v !== s.size) { glow(e.target); set({ size: v }) } }} />}
       {on('angle') && (
