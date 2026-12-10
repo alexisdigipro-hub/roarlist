@@ -1,6 +1,7 @@
 // The storyboard view: every shot as a big frame with its number, framing and what we see.
 import type { Project, Shot } from '../../shared/api'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
+import { caps } from '../../shared/caps'
 import { t, val } from '../i18n'
 import type { Ops } from '../App'
 import { shown } from '../settings'
@@ -20,8 +21,8 @@ export function Board({ p, ops }: { p: Project; ops: Ops }) {
       {p.scenes.map((sc) => (
         <section key={sc.id} className="scene">
           <div className="scene-head static">
-            <span className="scene-tag">{t.scene}</span><b className="scene-no-text">{sc.number}</b>
-            <span className="grow ellipsis">{sc.heading}</span>
+            <span className="scene-tag">{caps(t.scene)}</span><b className="scene-no-text">{sc.number}</b>
+            <span className="grow ellipsis">{caps(sc.heading)}</span>
           </div>
           <div className={`board${r < 1 ? ' tall' : ''}`}>
             {sc.shots.map((s, i) => (
