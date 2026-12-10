@@ -6,7 +6,7 @@
 // Offline: the list is kept on the device (localStorage) with its pictures (Cache Storage), and the page itself by
 // set-sw.js; a tick with no signal waits on the device and goes up when the signal is back, applied to the
 // newest copy on the server, so nobody else's changes are overwritten.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Project, Shot } from '../../shared/api'
 import { clean } from '../../shared/clean'
@@ -15,6 +15,8 @@ import { shootingOrder } from '../components/OrderSheet'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
 import { val } from '../i18n'
 import { currentSession, sb } from '../cloud'
+import { PlanView, ScriptView } from './views'
+import { imagesOf } from '../../shared/clean'
 import './set.css'
 
 const BUCKET = 'roarlist-images'
@@ -37,8 +39,13 @@ type Status = 'loading' | 'synced' | 'offline' | 'waiting' | 'gone' | 'nolist' |
 const read = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full or private */ } }
 const count = (p: Project) => { let shots = 0, done = 0; for (const sc of p.scenes) for (const s of sc.shots) { shots++; if (s.done) done++ } return { shots, done } }
+// the ticks waiting on this device: a shot by its id, a script paragraph by 'p:' and its id
 const withQueue = (p: Project, q: Queue): Project => (Object.keys(q).length
-  ? { ...p, scenes: p.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((s) => (s.id in q ? { ...s, done: q[s.id] } : s)) })) }
+  ? { ...p, scenes: p.scenes.map((sc) => ({
+    ...sc,
+    shots: sc.shots.map((s) => (s.id in q ? { ...s, done: q[s.id] } : s)),
+    ...(sc.script ? { script: sc.script.map((x) => (`p:${x.id}` in q ? { ...x, done: q[`p:${x.id}`] } : x)) } : {}),
+  })) }
   : p)
 const fmtDate = (d: string) => (d ? new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
@@ -80,6 +87,43 @@ const I = {
   eyeOff: 'M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3.1 3.9M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   board: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
+  plan: 'M3 8.5h8v7H3zM11 9.5l9-4v13l-9-4M5.5 15.5l-1 4M8.5 15.5l1 4',
+  script: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 15.5h6M10 19h3',
+}
+
+type View = 'list' | 'board' | 'plan' | 'script'
+const VIEWS: { v: View; d: string; label: string }[] = [
+  { v: 'list', d: I.list, label: 'List' }, { v: 'board', d: I.board, label: 'Storyboard' },
+  { v: 'plan', d: I.plan, label: 'Plan' }, { v: 'script', d: I.script, label: 'Script' },
+]
+// which view was open last (it used to be only List or Storyboard, kept as 'rlset:board')
+const firstView = (): View => { const v = read<string>('rlset:view', ''); return (VIEWS.some((x) => x.v === v) ? v : read('rlset:board', false) ? 'board' : 'list') as View }
+
+// the views' switch: the chosen one under a glass lens that slides to it, sized to the button it sits on
+function Seg({ view, onPick }: { view: View; onPick: (v: View) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return undefined
+    const place = () => {
+      const b = el.querySelector<HTMLElement>('button.on')
+      if (b) { el.style.setProperty('--lx', `${b.offsetLeft}px`); el.style.setProperty('--lw', `${b.offsetWidth}px`) }
+    }
+    place()
+    const ro = 'ResizeObserver' in window ? new ResizeObserver(place) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [view])
+  return (
+    <div ref={box} className="set-seg" role="group" aria-label="View">
+      <i className="set-lens" aria-hidden="true" />
+      {VIEWS.map((x) => (
+        <button key={x.v} className={view === x.v ? 'on' : ''} aria-pressed={view === x.v} aria-label={x.label} onClick={() => onPick(x.v)}>
+          <Ic d={x.d} size={20} /><span>{x.label}</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 // a button that acts only when held (an accidental touch does nothing): leaving the list, changing list
@@ -183,7 +227,8 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
   const [p, setP] = useState<Project | null>(() => { const c = read<Project | null>(K.list(id), null); return c ? withQueue(c, read<Queue>(K.queue(id), {})) : null })
   const [status, setStatus] = useState<Status>('loading')
   const [hideDone, setHideDone] = useState(() => read('rlset:hide', false))
-  const [board, setBoard] = useState(() => read('rlset:board', false))
+  const [view, setView] = useState<View>(firstView)
+  const board = view === 'board'
   const [edit, setEdit] = useState(() => read(K.edit, true))
   const busy = useRef(false)
   const again = useRef(false)
@@ -224,7 +269,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
       setP(withQueue(fresh, left))
       setStatus(Object.keys(left).length ? 'waiting' : 'synced')
       // every picture of the list onto the device, for the moment there is no signal
-      const files = [...new Set(fresh.scenes.flatMap((sc) => sc.shots.map((s) => s.image)).filter(Boolean))]
+      const files = imagesOf(fresh) // the frames, the floor plans and the recce photos
       files.forEach((f) => { imageUrl(id, f).catch(() => {}) })
     } catch (e) {
       known.current = false
@@ -246,7 +291,8 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
     return () => { clearInterval(t); window.removeEventListener('online', online); document.removeEventListener('visibilitychange', vis) }
   }, [sync])
   useEffect(() => { write('rlset:hide', hideDone) }, [hideDone])
-  useEffect(() => { write('rlset:board', board) }, [board])
+  useEffect(() => { write('rlset:view', view) }, [view])
+  const load = useCallback((file: string) => imageUrl(id, file), [id])
 
   const tick = (shotId: string) => {
     if (!p || !edit) return
@@ -257,6 +303,23 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
     q[shotId] = done
     write(K.queue(id), q)
     const next = withQueue(p, { [shotId]: done })
+    setP(next)
+    keep(next)
+    setStatus('waiting')
+    try { navigator.vibrate?.(done ? 18 : [8, 40, 8]) } catch { /* no vibration */ }
+    sync()
+  }
+
+  // a script paragraph's tick, the same way as a shot's: kept on the device, sent up with the next signal
+  const tickPara = (paraId: string) => {
+    if (!p || !edit) return
+    const x = p.scenes.flatMap((sc) => sc.script || []).find((y) => y.id === paraId)
+    if (!x) return
+    const done = !x.done
+    const q = read<Queue>(K.queue(id), {})
+    q[`p:${paraId}`] = done
+    write(K.queue(id), q)
+    const next = withQueue(p, { [`p:${paraId}`]: done })
     setP(next)
     keep(next)
     setStatus('waiting')
@@ -277,6 +340,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
     )
   }
   const r = ratio(p.aspect)
+  const order = shootingOrder(p)
   const label: Record<Status, string> = { loading: 'Checking…', synced: 'Up to date', offline: 'Offline · saved on this tablet', waiting: 'Offline · ticks wait for signal', gone: 'Deleted in RoarList', nolist: '', signedout: 'Signed out · sign in to RoarList' }
   const pct = c.shots ? Math.round((c.done / c.shots) * 100) : 0
   return (
@@ -292,19 +356,18 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
           <span className="set-bar"><i style={{ width: `${pct}%` }} /></span>
         </div>
         <span className={`set-chip ${status}`}><i />{label[status]}</span>
-        <div className="set-seg" role="group" aria-label="View">
-          <button className={!board ? 'on' : ''} aria-pressed={!board} onClick={() => setBoard(false)}><Ic d={I.list} size={20} /><span>List</span></button>
-          <button className={board ? 'on' : ''} aria-pressed={board} onClick={() => setBoard(true)}><Ic d={I.board} size={20} /><span>Storyboard</span></button>
-        </div>
-        <button className={`set-btn icon${hideDone ? ' on' : ''}`} aria-label={hideDone ? 'Show done shots' : 'Hide done shots'} onClick={() => setHideDone((v) => !v)}>
+        <Seg view={view} onPick={(v) => { if (view !== v) { setView(v); window.scrollTo({ top: 0 }) } }} />
+        {view !== 'plan' && <button className={`set-btn icon${hideDone ? ' on' : ''}`} aria-label={hideDone ? 'Show done shots' : 'Hide done shots'} onClick={() => setHideDone((v) => !v)}>
           <Ic d={hideDone ? I.eyeOff : I.eye} /><span>{hideDone ? 'Show done' : 'Hide done'}</span>
-        </button>
+        </button>}
         {fs.can && <button className="set-btn icon" aria-label={fs.full ? 'Leave full screen' : 'Full screen'} onClick={fs.toggle}><Ic d={fs.full ? I.unfull : I.full} /></button>}
       </header>
       {!edit && <div className="set-note">Signed out: open RoarList and sign in to tick.</div>}
       {p.notes && <div className="set-note">{p.notes}</div>}
-      <main className={`set-list${board ? ' is-board' : ''}`}>
-        {shootingOrder(p).map((sc) => {
+      <main key={view} className={`set-list set-in is-${view}`}>
+        {view === 'plan' && <PlanView p={p} scenes={order} load={load} />}
+        {view === 'script' && <ScriptView p={p} scenes={order} r={r} hideDone={hideDone} edit={edit} load={load} onPara={tickPara} onShot={tick} />}
+        {(view === 'list' || view === 'board') && order.map((sc) => {
           const shots = sc.shots.map((s, i) => ({ s, no: shotNo(sc.number, i) })).filter((x) => !hideDone || !x.s.done)
           const d = sc.shots.filter((s) => s.done).length
           if (hideDone && !shots.length) return null
@@ -317,7 +380,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
             </section>
           )
         })}
-        {hideDone && c.shots > 0 && c.done === c.shots && <div className="set-wrap">Every shot is done. That's a wrap.</div>}
+        {(view === 'list' || view === 'board') && hideDone && c.shots > 0 && c.done === c.shots && <div className="set-wrap">Every shot is done. That's a wrap.</div>}
         <div className="set-foot">
           <Hold label="Other shot list" d={I.list} onDone={onLists} />
         </div>

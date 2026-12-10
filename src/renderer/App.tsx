@@ -108,8 +108,9 @@ export default function App() {
       const merged = (await api.save(saving)) as unknown as Project | null | undefined
       // shots ticked elsewhere meanwhile (On set, on a tablet) show here too, on top of whatever was typed since
       if (merged && cur.current?.id === merged.id) {
-        const done = new Map(merged.scenes.flatMap((sc) => sc.shots.map((s) => [s.id, s.done] as const)))
-        const next = { ...cur.current, scenes: cur.current.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((s) => (done.has(s.id) && done.get(s.id) !== s.done ? { ...s, done: done.get(s.id)! } : s)) })) }
+        const done = new Map(merged.scenes.flatMap((sc) => [...sc.shots.map((s) => [s.id, s.done] as const), ...(sc.script || []).map((x) => [`p:${x.id}`, x.done] as const)]))
+        const take = <T extends { done: boolean }>(k: string, x: T): T => (done.has(k) && done.get(k) !== x.done ? { ...x, done: done.get(k)! } : x)
+        const next = { ...cur.current, scenes: cur.current.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((s) => take(s.id, s)), ...(sc.script ? { script: sc.script.map((x) => take(`p:${x.id}`, x)) } : {}) })) }
         cur.current = next
         setP(next)
         setLists((ls) => upsert(ls, next))
