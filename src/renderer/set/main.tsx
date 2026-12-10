@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Project, Shot } from '../../shared/api'
 import { clean } from '../../shared/clean'
+import { caps } from '../../shared/caps'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
 import { val } from '../i18n'
 import { currentSession, sb } from '../cloud'
@@ -279,7 +280,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
           if (hideDone && !shots.length) return null
           return (
             <section key={sc.id} className="set-scene">
-              <h2 className="set-scene-head"><span className="set-scene-no">{sc.number}</span><span className="set-scene-h">{sc.heading}</span><span className="set-scene-c">{d}/{sc.shots.length}</span></h2>
+              <h2 className="set-scene-head"><span className="set-scene-no">{sc.number}</span><span className="set-scene-h">{caps(sc.heading)}</span><span className="set-scene-c">{d}/{sc.shots.length}</span></h2>
               {shots.map(({ s, no }) => <ShotRow key={s.id} p={p} s={s} no={no} r={r} canTick={edit} onTick={() => tick(s.id)} />)}
             </section>
           )
