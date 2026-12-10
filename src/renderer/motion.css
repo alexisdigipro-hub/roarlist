@@ -1,0 +1,75 @@
+/* RoarList's movement and speed (Alex, 10 Dec 2026: "very fast, smart, animation everywhere inside").
+   Loaded after styles.css and roarme.css. The keyframes and the springs come from roarme.css; the rule there for
+   prefers-reduced-motion, Smooth animations off (data-still) and power saving (data-lite) stops all of this too. */
+
+/* ---------- speed: a long list draws only what is on screen ---------- */
+/* the scene keeps room around it so its glow and the cards' lift are not cut by the containment */
+.scene { content-visibility: auto; contain-intrinsic-size: auto 560px; padding: 6px 12px 12px; margin: -6px -12px 16px; }
+html[data-density='tight'] .scene { margin-bottom: 6px; }
+html[data-density='relaxed'] .scene { margin-bottom: 26px; }
+.frame .pic { will-change: auto; }
+
+/* ---------- the open list's progress: a thin line under the top row that fills as shots are ticked ---------- */
+.progress { position: relative; flex: none; height: 2px; margin: 0 24px; border-radius: 2px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.progress i { position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); transition: width .6s cubic-bezier(.2, .9, .25, 1); }
+@media (max-width: 820px) { .progress { margin: 0 12px; } }
+
+/* the count of shots springs when it changes */
+.totals b { display: inline-block; font-weight: inherit; animation: tick-pop .35s var(--spring) both; }
+@keyframes tick-pop { 0% { transform: translateY(-5px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+
+/* ---------- things arriving ---------- */
+@keyframes rl-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes rl-fade-up { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes rl-out { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 16px) scale(.96); } }
+
+/* a new list in the side, a new scene, the lists after a search */
+.project.fresh, .scene.fresh { animation: rl-in .5s var(--spring) both; }
+.projects > .project { animation: roar-row-in .38s var(--ease) backwards; }
+.projects > .project:nth-child(2) { animation-delay: 25ms; } .projects > .project:nth-child(3) { animation-delay: 50ms; }
+.projects > .project:nth-child(4) { animation-delay: 75ms; } .projects > .project:nth-child(n+5) { animation-delay: 100ms; }
+
+/* a list opening: its header, then its scenes one after the other */
+.page.swap .doc-head { animation: rl-fade-up .5s var(--ease) both; }
+.page.swap .scene:nth-of-type(1) { animation: rl-fade-up .55s var(--ease) .06s both; }
+.page.swap .scene:nth-of-type(2) { animation: rl-fade-up .55s var(--ease) .12s both; }
+.page.swap .scene:nth-of-type(3) { animation: rl-fade-up .55s var(--ease) .18s both; }
+.page.swap .scene:nth-of-type(n+4) { animation: rl-fade-up .55s var(--ease) .22s both; }
+.page.swap .add-scene { animation: rl-fade-up .55s var(--ease) .26s both; }
+
+/* the empty page */
+.main.empty > * { animation: rl-fade-up .6s var(--ease) both; }
+.main.empty > :nth-child(2) { animation-delay: .08s; } .main.empty > :nth-child(3) { animation-delay: .14s; } .main.empty > :nth-child(4) { animation-delay: .2s; }
+
+/* the toast leaves as it came */
+.toast.out { animation: rl-out .28s var(--ease) both; }
+
+/* ---------- hover and touch ---------- */
+.shot { transition: background .2s, box-shadow .25s; }
+.shot:hover { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+.shot :is(input:not([type=checkbox]), select, textarea) { transition: background .2s, border-color .2s, color .3s; }
+.shot .no { transition: color .3s, transform .3s var(--spring); }
+.shot:focus-within .no { color: var(--accent); transform: scale(1.08); }
+.shot .row-x, .shot .grip { transition: opacity .2s, transform .2s var(--spring); }
+.shot .row-x:hover { transform: rotate(90deg); }
+.project.on { transition: background .3s, box-shadow .3s, transform .18s var(--spring); }
+.card.is-done .frame img { transition: opacity .4s; }
+.frame { transition: border-color .2s, box-shadow .25s, transform .25s var(--spring); }
+.frame.over { transform: scale(1.03); }
+.frame-x { transition: transform .2s var(--spring), opacity .2s; }
+.frame-x:hover { transform: scale(1.12); }
+.add-row:hover .ic, .add-card:hover .ic { transform: rotate(90deg); }
+:is(.add-row, .add-card, .add-scene, .new) .ic { transition: transform .3s var(--spring); }
+.scene-head { transition: box-shadow .3s, background .3s; }
+.scene-head:focus-within { box-shadow: inset 4px 0 0 var(--accent), -6px 0 22px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+
+/* a suggestion picked or a field tidied as it is left: a short glow says it was understood */
+@keyframes rl-tidy { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 6px transparent; } }
+.tidied { animation: rl-tidy .5s var(--ease); }
+
+/* ---------- list and storyboard: a crossfade with a little depth ---------- */
+@keyframes rl-vt-out { to { opacity: 0; transform: scale(.985); } }
+@keyframes rl-vt-in { from { opacity: 0; transform: translateY(12px) scale(1.01); } }
+html.vt-swap::view-transition-old(root) { animation: rl-vt-out .2s ease both; }
+html.vt-swap::view-transition-new(root) { animation: rl-vt-in .42s cubic-bezier(.2, .9, .25, 1) both; }
+.pic-spot { position: absolute; inset: 0; pointer-events: none; }
