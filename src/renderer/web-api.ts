@@ -76,21 +76,29 @@ async function get(id: string): Promise<Project | null> {
   return p
 }
 
-// a shot ticked or unticked elsewhere since this page last read the list wins over this page's old value;
-// a tick this page changed itself stays. Returns null when nothing came from elsewhere.
+// a tick changed elsewhere since this page last read the list (a shot, or a script paragraph ticked On set) wins
+// over this page's old value; a tick this page changed itself stays. Returns null when nothing came from elsewhere.
+const ticks = (p: Project) => {
+  const m = new Map<string, boolean>()
+  for (const sc of p.scenes) { for (const s of sc.shots) m.set(s.id, s.done); for (const x of sc.script || []) m.set(`p:${x.id}`, x.done) }
+  return m
+}
 function mergeDone(mine: Project, theirs: Project, was: Project | undefined): Project | null {
-  const old = new Map<string, boolean>()
-  if (was) for (const sc of was.scenes) for (const s of sc.shots) old.set(s.id, s.done)
-  const now = new Map<string, boolean>()
-  for (const sc of theirs.scenes) for (const s of sc.shots) now.set(s.id, s.done)
+  const old = was ? ticks(was) : new Map<string, boolean>()
+  const now = ticks(theirs)
   let changed = false
-  const scenes = mine.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((s) => {
-    const t = now.get(s.id)
-    if (t === undefined || t === s.done) return s
-    const o = old.get(s.id)
-    if (o === undefined || (o !== t && s.done === o)) { changed = true; return { ...s, done: t } }
-    return s
-  }) }))
+  const pick = <T extends { done: boolean }>(key: string, x: T): T => {
+    const t = now.get(key)
+    if (t === undefined || t === x.done) return x
+    const o = old.get(key)
+    if (o === undefined || (o !== t && x.done === o)) { changed = true; return { ...x, done: t } }
+    return x
+  }
+  const scenes = mine.scenes.map((sc) => ({
+    ...sc,
+    shots: sc.shots.map((s) => pick(s.id, s)),
+    ...(sc.script ? { script: sc.script.map((x) => pick(`p:${x.id}`, x)) } : {}),
+  }))
   return changed ? { ...mine, scenes } : null
 }
 
