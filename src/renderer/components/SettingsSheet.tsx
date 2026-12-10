@@ -11,7 +11,7 @@ import { useSettings } from '../useSettings'
 import { authError } from './Auth'
 import { Icon } from './Icon'
 
-const VERSION = '0.4.5'
+const VERSION = '0.4.6'
 type Page = 'account' | 'general' | 'appearance' | 'language' | 'lists' | 'pdf' | 'keys'
 
 // [id, title, colour, icon, hero line, group]

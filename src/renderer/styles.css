@@ -310,3 +310,19 @@ input[type='range'] { accent-color: var(--accent); width: 160px; }
 .col-grip:hover::after, html.col-resizing .col-grip:active::after { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
 html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 @media (hover: none) { .col-grip::after { opacity: .6; } .col-grip { width: 16px; right: -12px; } }
+
+/* A frame's picture big (Alex, 10 Dec 2026): the glass card, the picture as large as the window allows, Replace and Delete */
+.frame-view { z-index: 60; }
+.fv-card { display: flex; flex-direction: column; gap: 12px; max-width: min(1400px, 100%); max-height: 100%; padding: 12px; border-radius: calc(var(--r) * 1.6); background: var(--float); border: 1px solid var(--edge); box-shadow: var(--shadow); animation: fv-pop .28s var(--spring, ease) both; }
+.fv-pic { min-height: 0; display: grid; place-items: center; border-radius: var(--r); overflow: hidden; background: var(--well); }
+.fv-pic img { display: block; width: min(1376px, calc(100vw - 72px)); height: auto; max-width: 100%; max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px); object-fit: contain; }
+.fv-bar { display: flex; align-items: center; gap: 8px; }
+.fv-del { color: var(--danger); }
+.fv-del:hover { background: color-mix(in srgb, var(--danger) 16%, transparent); }
+@keyframes fv-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+html[data-still] .fv-card, html[data-lite] .fv-card { animation: none; }
+@media (max-width: 820px) {
+  .frame-view { padding: 10px; }
+  .fv-card { width: 100%; }
+  .fv-bar .pill { padding: 0; width: 42px; justify-content: center; font-size: 0; gap: 0; border-radius: 50%; height: 42px; }
+}
