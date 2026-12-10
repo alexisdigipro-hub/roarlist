@@ -381,9 +381,8 @@ function Root() {
   return id ? <OnSet key={id} id={id} onLists={() => go('')} /> : <Lists onOpen={go} />
 }
 
-// nothing on this page is meant to be held, selected or zoomed
+// nothing on this page is meant to be held or selected; two fingers zoom (Alex, 10 Dec 2026), a double tap does not
 document.addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement)?.closest?.('input,textarea')) e.preventDefault() })
-document.addEventListener('gesturestart', (e) => e.preventDefault())
 document.addEventListener('dblclick', (e) => e.preventDefault())
 
 // works with no signal after one visit: the worker keeps the page and its files, this visit's included
