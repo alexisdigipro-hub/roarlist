@@ -1,7 +1,7 @@
 // themadlions.com/roarlist/#demo (the Lab's live example): a sample shot list with drawn frames, kept in memory only.
 // No account, nothing saved; a reload starts it fresh.
 import type { ListApi, PrintMode, PrintLabels, Project } from '../shared/api'
-import { clean } from '../shared/clean'
+import { clean, imagesOf } from '../shared/clean'
 import { printHtml } from '../shared/print'
 
 const uid = () => crypto.randomUUID()
@@ -93,7 +93,7 @@ function seed() {
   store.set(p.id, p)
 }
 
-const imagesIn = (p: Project) => [...new Set(p.scenes.flatMap((sc) => sc.shots.map((s) => s.image)).filter(Boolean))]
+const imagesIn = imagesOf
 const page = (id: string, mode: PrintMode, labels: PrintLabels, screen: boolean) => {
   const p = store.get(id)
   return p ? printHtml(p, mode, labels, (f) => images.get(f) || '', screen) : ''

@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import type { Project, ProjectSummary } from '../shared/api'
-import { IMG, clean, newScene } from '../shared/clean'
+import { IMG, clean, imagesOf as usedImages, newScene } from '../shared/clean'
 
 const ID = /^[a-z0-9-]{8,40}$/
 
@@ -89,7 +89,7 @@ export function saveImage(id: string, bytes: Buffer, ext: string) {
 export function sweep(id: string) {
   const p = get(id)
   if (!p) return
-  const used = new Set(p.scenes.flatMap((sc) => sc.shots.map((s) => s.image)).filter(Boolean))
+  const used = new Set(usedImages(p))
   try { for (const f of fs.readdirSync(imagesOf(id))) if (!used.has(f)) fs.rmSync(path.join(imagesOf(id), f), { force: true }) } catch { /* no images yet */ }
 }
 
@@ -103,8 +103,8 @@ export function pack(id: string) {
   const p = get(id)
   if (!p) throw new Error('not found')
   const images: Record<string, string> = {}
-  for (const sc of p.scenes) for (const s of sc.shots) {
-    if (s.image && !images[s.image]) try { images[s.image] = fs.readFileSync(imagePath(id, s.image)).toString('base64') } catch { /* missing */ }
+  for (const f of usedImages(p)) {
+    try { images[f] = fs.readFileSync(imagePath(id, f)).toString('base64') } catch { /* missing */ }
   }
   return { format: 'roarlist', version: 1, project: p, images }
 }
@@ -118,7 +118,11 @@ export function unpack(text: string): Project {
   for (const [name, b64] of Object.entries(data.images || {})) {
     if (IMG.test(name) && typeof b64 === 'string') fs.writeFileSync(imagePath(id, name), Buffer.from(b64, 'base64'))
   }
-  for (const sc of p.scenes) for (const s of sc.shots) if (s.image && !fs.existsSync(imagePath(id, s.image))) s.image = ''
+  const there = (f: string) => !!f && fs.existsSync(imagePath(id, f))
+  for (const sc of p.scenes) {
+    for (const s of sc.shots) if (s.image && !there(s.image)) s.image = ''
+    if (sc.plan) sc.plan = { ...sc.plan, image: there(sc.plan.image) ? sc.plan.image : '', photos: sc.plan.photos.filter(there) }
+  }
   // fresh ids so the same file can be opened twice
   p.scenes = p.scenes.map((sc) => ({ ...sc, id: uid(), shots: sc.shots.map((s) => ({ ...s, id: uid() })) }))
   save(p)

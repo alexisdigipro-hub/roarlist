@@ -3,7 +3,7 @@
 // PDF goes through the browser's print dialog ("Save as PDF").
 // Shot lists made in this browser before accounts (IndexedDB) move into the account on the first sign-in.
 import type { ListApi, PrintLabels, PrintMode, Project, ProjectSummary } from '../shared/api'
-import { IMG, clean, newScene } from '../shared/clean'
+import { IMG, clean, imagesOf, newScene } from '../shared/clean'
 import { printHtml } from '../shared/print'
 import { sb, uid as me } from './cloud'
 import { idbDel, idbGet, idbSet, local } from './cache'
@@ -39,7 +39,7 @@ async function blobOf(pid: string, file: string): Promise<Blob | undefined> {
 }
 const toDataUrl = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(''); r.readAsDataURL(b) })
 const b64 = (data: string) => data.slice(data.indexOf(',') + 1)
-const imagesIn = (p: Project) => [...new Set(p.scenes.flatMap((sc) => sc.shots.map((s) => s.image)).filter(Boolean))]
+const imagesIn = imagesOf
 
 export function summary(p: Project): ProjectSummary {
   let shots = 0, done = 0, cover = ''
@@ -190,7 +190,8 @@ async function adopt(raw: unknown, images: Record<string, Blob>): Promise<Projec
     await putImage(id, name, blob.type ? blob : new Blob([blob], { type: mimeOf(name) }))
     have.add(name)
   }
-  p.scenes = p.scenes.map((sc) => ({ ...sc, id: uid(), shots: sc.shots.map((x) => ({ ...x, id: uid(), image: have.has(x.image) ? x.image : '' })) }))
+  p.scenes = p.scenes.map((sc) => ({ ...sc, id: uid(), shots: sc.shots.map((x) => ({ ...x, id: uid(), image: have.has(x.image) ? x.image : '' })),
+    ...(sc.plan ? { plan: { ...sc.plan, image: have.has(sc.plan.image) ? sc.plan.image : '', photos: sc.plan.photos.filter((f) => have.has(f)) } } : {}) }))
   await save(p)
   return (await get(id))!
 }

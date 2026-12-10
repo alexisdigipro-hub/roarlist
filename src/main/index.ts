@@ -77,7 +77,7 @@ async function askSave(name: string, ext: string, label: string) {
 async function exportPdf(id: string, mode: PrintMode, labels: PrintLabels) {
   const p = store.get(id)
   if (!p) return false
-  const file = await askSave(`${p.title}${mode === 'board' ? ' storyboard' : ''}`, 'pdf', 'PDF')
+  const file = await askSave(`${p.title}${mode === 'board' ? ' storyboard' : mode === 'plan' ? ' plans' : ''}`, 'pdf', 'PDF')
   if (!file) return false
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roarlist-'))
   const page = path.join(dir, 'print.html')
@@ -174,6 +174,7 @@ app.whenReady().then(() => {
         { type: 'separator' },
         { label: 'Export PDF (List)…', accelerator: 'CmdOrCtrl+P', click: () => menu('export-pdf') },
         { label: 'Export PDF (Storyboard)…', accelerator: 'CmdOrCtrl+Shift+P', click: () => menu('export-board') },
+        { label: 'Export PDF (Floor plans & lights)…', click: () => menu('export-plan') },
         { label: 'Export Web Page…', click: () => menu('export-html') },
         { label: 'Save as .roarlist…', accelerator: 'CmdOrCtrl+Shift+S', click: () => menu('export-file') },
         { type: 'separator' },

@@ -23,6 +23,7 @@ const P: Record<string, string> = {
   search: 'M11 11m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M20 20l-4.5-4.5',
   edit: 'M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
+  plan: 'M4 4h16v16H4zM4 12h7M11 4v11M15 20v-5h5M15.5 8.5l2.5-2.5M15.5 8.5l2.5 1',
 }
 
 export function Icon({ name, size = 18 }: { name: keyof typeof P | string; size?: number }) {
