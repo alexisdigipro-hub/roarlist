@@ -7,6 +7,7 @@ Shot lists and storyboards for shoots, for Mac and Windows, in the THEMADLIONS l
 - Export: PDF list, PDF storyboard (A4 landscape), a self-contained web page, or a `.roarlist` file someone else opens in RoarList.
 - On the web: sign in with your Roar Account (one sign-in for every Roar app, allowed in the browser at themadlions.com/account) or with email and password; two-step verification asks for the authenticator's code.
 - **On set** (web, 10 Dec 2026): the On set button opens the open list at `/roarlist/set/` full screen, read only, built for a tablet; only the tick on each shot works (Exit is held). Offline: a list opened once stays on the device with its pictures (`src/renderer/set/`, `public/set-sw.js`), ticks made with no signal go up when it is back, onto the newest copy. Installable from Chrome's Add to home screen (`public/set.webmanifest`). The hub's copy (themadlions-projects `roarlist/set/`) is the same page on the hub's table.
+  - On set has List and Storyboard (frames as tiles, the tick in each frame's corner). **Shooting order** (the button beside On set): put the scenes in the order you shoot them; On set follows it, the list and the scene numbers stay in the script's order (`Project.order`, `components/OrderSheet.tsx`).
 - Everything stays on this computer (`<userData>/projects/<id>/project.json` + `images/`). No account, no server.
 
 ## Layout

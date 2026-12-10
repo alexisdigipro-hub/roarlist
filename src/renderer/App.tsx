@@ -11,6 +11,7 @@ import { Icon } from './components/Icon'
 import { Img } from './components/Img'
 import { Auth, Mfa, NewPassword } from './components/Auth'
 import { SettingsSheet } from './components/SettingsSheet'
+import { OrderSheet } from './components/OrderSheet'
 import { currentSession, needsMfa, onAuth, uid } from './cloud'
 import * as S from './settings'
 import { Lens } from './ui'
@@ -45,6 +46,7 @@ export default function App() {
   const [p, setP] = useState<Project | null>(null)
   const [view, setView] = useState<PrintMode>(() => (localStorage.getItem('view') as PrintMode) || 'list')
   const [menu, setMenu] = useState(false)
+  const [orderOpen, setOrderOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
   const [settings, setSettings] = useState<false | 'appearance' | 'keys'>(false)
   const [intro, setIntro] = useState(true)
@@ -387,6 +389,7 @@ export default function App() {
             </Lens>
             <span className="grow" />
             {/* On set (Alex, 10 Dec 2026): the list read only and full screen for a tablet, only the ticks work, offline (set/) */}
+            {isWeb && !isDemo && <button className="pill order-btn" title="Shooting order: the order On set shows the scenes in" onClick={() => setOrderOpen(true)}><Icon name="list" size={16} />Shooting order</button>}
             {isWeb && !isDemo && <button className="pill on-set" title="On set: full screen, read only, only the ticks work" onClick={async () => { await flush(); location.href = new URL(`set/?id=${p.id}`, location.href).href }}><Icon name="clapper" size={16} />On set</button>}
             {tot && <span className="muted small totals">{tot.done}/{tot.shots} {t.shots.toLowerCase()}{tot.secs ? ` · ${fmtDur(tot.secs)}` : ''}</span>}
             <div className="menu-wrap">
@@ -426,6 +429,7 @@ export default function App() {
         </main>
       )}
 
+      {orderOpen && p && <OrderSheet p={p} edit={edit} onClose={() => setOrderOpen(false)} />}
       {settings && <SettingsSheet start={settings} onClose={() => setSettings(false)} />}
       {ctx && ctxList && (
         <>

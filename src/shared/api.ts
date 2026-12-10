@@ -31,6 +31,7 @@ export type Project = {
   aspect: string      // storyboard frames: 16:9, 2.39:1, 1.85:1, 4:3, 1:1, 9:16
   notes: string
   scenes: Scene[]
+  order?: string[]    // shooting order: scene ids as On set shows them ([] = the script's order)
   createdAt: number
   updatedAt: number
 }

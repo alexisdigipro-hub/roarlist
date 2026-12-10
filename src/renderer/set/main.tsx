@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client'
 import type { Project, Shot } from '../../shared/api'
 import { clean } from '../../shared/clean'
 import { caps } from '../../shared/caps'
+import { shootingOrder } from '../components/OrderSheet'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
 import { val } from '../i18n'
 import { currentSession, sb } from '../cloud'
@@ -78,6 +79,7 @@ const I = {
   eye: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   eyeOff: 'M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3.1 3.9M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  board: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
 }
 
 // a button that acts only when held (an accidental touch does nothing): leaving the list, changing list
@@ -115,6 +117,28 @@ function ShotRow({ p, s, no, r, onTick, canTick }: { p: Project; s: Shot; no: st
       <button className="set-tick" aria-pressed={s.done} aria-label={`Shot ${no} ${s.done ? 'done' : 'not done'}`} disabled={!canTick} onClick={onTick}>
         <span><Ic d={I.check} size={30} w={2.4} /></span>
       </button>
+    </div>
+  )
+}
+
+// the storyboard (Alex, 10 Dec 2026: "on set it should have the storyboard too"): the frames large, read only; the
+// tick in the card's corner is the only target that changes anything
+function ShotCard({ p, s, no, r, onTick, canTick }: { p: Project; s: Shot; no: string; r: number; onTick: () => void; canTick: boolean }) {
+  const tags = [s.size, val(s.angle), val(s.move), s.lens, fmtDur(s.duration)].filter(Boolean)
+  return (
+    <div className={`set-card${s.done ? ' done' : ''}`}>
+      <div className="set-card-pic">
+        {s.image ? <Pic pid={p.id} file={s.image} r={r} /> : <div className="set-frame empty" style={{ aspectRatio: String(r) }} />}
+        <b className="set-card-no">{no}</b>
+        <button className="set-tick" aria-pressed={s.done} aria-label={`Shot ${no} ${s.done ? 'done' : 'not done'}`} disabled={!canTick} onClick={onTick}>
+          <span><Ic d={I.check} size={30} w={2.4} /></span>
+        </button>
+      </div>
+      <div className="set-card-body">
+        {!!tags.length && <div className="set-tags">{tags.map((x, i) => <span key={i}>{x}</span>)}</div>}
+        {s.description && <p className="set-desc">{s.description}</p>}
+        {s.cast && <p className="set-line"><em>Cast</em>{s.cast}</p>}
+      </div>
     </div>
   )
 }
@@ -159,6 +183,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
   const [p, setP] = useState<Project | null>(() => { const c = read<Project | null>(K.list(id), null); return c ? withQueue(c, read<Queue>(K.queue(id), {})) : null })
   const [status, setStatus] = useState<Status>('loading')
   const [hideDone, setHideDone] = useState(() => read('rlset:hide', false))
+  const [board, setBoard] = useState(() => read('rlset:board', false))
   const [edit, setEdit] = useState(() => read(K.edit, true))
   const busy = useRef(false)
   const again = useRef(false)
@@ -221,6 +246,7 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
     return () => { clearInterval(t); window.removeEventListener('online', online); document.removeEventListener('visibilitychange', vis) }
   }, [sync])
   useEffect(() => { write('rlset:hide', hideDone) }, [hideDone])
+  useEffect(() => { write('rlset:board', board) }, [board])
 
   const tick = (shotId: string) => {
     if (!p || !edit) return
@@ -266,6 +292,10 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
           <span className="set-bar"><i style={{ width: `${pct}%` }} /></span>
         </div>
         <span className={`set-chip ${status}`}><i />{label[status]}</span>
+        <div className="set-seg" role="group" aria-label="View">
+          <button className={!board ? 'on' : ''} aria-pressed={!board} onClick={() => setBoard(false)}><Ic d={I.list} size={20} /><span>List</span></button>
+          <button className={board ? 'on' : ''} aria-pressed={board} onClick={() => setBoard(true)}><Ic d={I.board} size={20} /><span>Storyboard</span></button>
+        </div>
         <button className={`set-btn icon${hideDone ? ' on' : ''}`} aria-label={hideDone ? 'Show done shots' : 'Hide done shots'} onClick={() => setHideDone((v) => !v)}>
           <Ic d={hideDone ? I.eyeOff : I.eye} /><span>{hideDone ? 'Show done' : 'Hide done'}</span>
         </button>
@@ -273,15 +303,17 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
       </header>
       {!edit && <div className="set-note">Signed out: open RoarList and sign in to tick.</div>}
       {p.notes && <div className="set-note">{p.notes}</div>}
-      <main className="set-list">
-        {p.scenes.map((sc) => {
+      <main className={`set-list${board ? ' is-board' : ''}`}>
+        {shootingOrder(p).map((sc) => {
           const shots = sc.shots.map((s, i) => ({ s, no: shotNo(sc.number, i) })).filter((x) => !hideDone || !x.s.done)
           const d = sc.shots.filter((s) => s.done).length
           if (hideDone && !shots.length) return null
           return (
             <section key={sc.id} className="set-scene">
               <h2 className="set-scene-head"><span className="set-scene-no">{sc.number}</span><span className="set-scene-h">{caps(sc.heading)}</span><span className="set-scene-c">{d}/{sc.shots.length}</span></h2>
-              {shots.map(({ s, no }) => <ShotRow key={s.id} p={p} s={s} no={no} r={r} canTick={edit} onTick={() => tick(s.id)} />)}
+              {board
+                ? <div className="set-grid">{shots.map(({ s, no }) => <ShotCard key={s.id} p={p} s={s} no={no} r={r} canTick={edit} onTick={() => tick(s.id)} />)}</div>
+                : shots.map(({ s, no }) => <ShotRow key={s.id} p={p} s={s} no={no} r={r} canTick={edit} onTick={() => tick(s.id)} />)}
             </section>
           )
         })}

@@ -107,6 +107,28 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .set-wrap { margin: 40px 0; text-align: center; font-size: 22px; font-weight: 700; color: var(--ok); }
 .set-foot { display: flex; justify-content: center; margin-top: 30px; }
 
+/* List | Storyboard: a glass switch, the chosen one lit */
+.set-seg { display: inline-flex; flex: none; padding: 4px; gap: 4px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid var(--edge); }
+.set-seg button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; min-width: 48px; padding: 0 16px; border: 0; border-radius: 999px; background: none; font-size: 16px; font-weight: 600; color: var(--muted); cursor: pointer; justify-content: center; }
+.set-seg button.on { color: var(--text); background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+
+/* the storyboard: frames as tiles, three or four across on a tablet on its side, two upright */
+.set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.set-card { border-radius: 18px; background: var(--panel); border: 1px solid var(--edge); overflow: hidden; transition: background .25s; }
+.set-card-pic { position: relative; }
+.set-card .set-frame { width: 100%; border-radius: 0; }
+.set-frame.empty { background: repeating-linear-gradient(135deg, #15171b 0 10px, #191c21 10px 20px); }
+.set-card-no { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .62); font-size: 20px; font-weight: 800; }
+.set-card .set-tick { position: absolute; right: 0; bottom: 0; min-height: 0; width: 84px; height: 84px; }
+.set-card .set-tick span { background: rgba(0, 0, 0, .45); border-color: rgba(255, 255, 255, .7); }
+.set-card .set-tick[aria-pressed='true'] span { background: var(--ok); border-color: var(--ok); }
+.set-card-body { padding: 12px 14px 14px; }
+.set-card-body .set-tags { margin: 0 0 8px; }
+.set-card .set-desc { font-size: 17px; }
+.set-card.done { background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
+.set-card.done .set-frame, .set-card.done .set-card-body { opacity: .45; }
+.set-card.done .set-desc { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .35); }
+
 /* the start screen: the lists */
 .set-picks { max-width: 900px; margin: 0 auto; }
 .set-group { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 4px 10px; }
@@ -130,8 +152,9 @@ img { -webkit-user-drag: none; pointer-events: none; }
 /* a tablet upright (and anything narrower than a tablet on its side) */
 @media (max-width: 1100px) {
   :root { --frame: 150px; }
-  .set-btn > span { display: none; }
+  .set-btn > span, .set-seg span { display: none; }
   .set-btn { padding: 0; width: 56px; }
+  .set-seg button { padding: 0; width: 48px; }
   .set-bar { width: 90px; }
 }
 @media (max-width: 900px) {
@@ -139,7 +162,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .set-title { flex-basis: calc(100% - 70px); order: 0; }
   .set-progress { order: 2; flex-direction: row; align-items: center; gap: 12px; }
   .set-chip { order: 3; }
-  .set-top > .set-btn.icon { order: 4; }
+  .set-top > .set-btn.icon, .set-top > .set-seg { order: 4; }
   .set-top > .set-progress { margin-right: auto; }
 }
 /* a phone */
@@ -153,6 +176,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .set-shot .set-tick { grid-area: tick; }
   .set-desc { font-size: 17px; }
   .set-tick span { width: 52px; height: 52px; }
+  .set-grid { grid-template-columns: 1fr; }
   .set-title h1 { font-size: 20px; }
   .set-chip { font-size: 13px; padding: 6px 12px; }
 }
