@@ -230,3 +230,13 @@ html[data-lite] *, html[data-lite] *::before, html[data-lite] *::after { animati
 .set-legal { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 .set-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .set-legal a:hover { color: var(--text); }
+/* Fonts as tiles, each written in itself (Alex, 10 Dec 2026): the chosen one lit like the sliding lens */
+.font-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; }
+.font-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--edge); background: var(--glass); color: var(--text); text-align: left; cursor: pointer; transition: transform .18s var(--spring), background .2s, box-shadow .2s, border-color .2s; }
+.font-tile:hover { background: var(--glass-2); }
+.font-tile:active { transform: scale(.96); }
+.font-tile .fs { font-size: 17px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-family: inherit; }
+.font-tile .fn { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.font-tile.on { background: var(--lit); border-color: var(--lit-edge); box-shadow: inset 0 0 0 1px var(--lit-edge), var(--halo); }
+.font-tile.on .fn { color: var(--text); }
+@media (max-width: 640px) { .font-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

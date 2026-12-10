@@ -62,21 +62,60 @@ function remember(p: Project) { full.set(p.id, p); keep() }
 const PENDING = () => `roarlist-pending:${me()}:`
 const pending = (id: string) => local.get<Project | null>(PENDING() + id, null)
 
+// the cloud's own version of each list as last seen here (and its updated_at), so a save can tell what changed
+// elsewhere since: On set ticks shots on a tablet while the list is open on a computer (Alex, 10 Dec 2026)
+const base = new Map<string, Project>()
+const stamp = new Map<string, string>()
+function seen(p: Project, at: string | undefined) { base.set(p.id, p); if (at) stamp.set(p.id, at) }
+
 async function get(id: string): Promise<Project | null> {
-  const row = must(await sb.from('roarlist_projects').select('data').eq('id', id).maybeSingle())
+  const row = must(await sb.from('roarlist_projects').select('data, updated_at').eq('id', id).maybeSingle()) as any
   const p = row ? clean(row.data, id) : null
+  if (p) seen(p, row.updated_at)
   if (p && !pending(id)) remember(p)
   return p
 }
 
-async function save(p: Project) {
-  const data = { ...clean(p, p.id), updatedAt: Date.now() }
+// a shot ticked or unticked elsewhere since this page last read the list wins over this page's old value;
+// a tick this page changed itself stays. Returns null when nothing came from elsewhere.
+function mergeDone(mine: Project, theirs: Project, was: Project | undefined): Project | null {
+  const old = new Map<string, boolean>()
+  if (was) for (const sc of was.scenes) for (const s of sc.shots) old.set(s.id, s.done)
+  const now = new Map<string, boolean>()
+  for (const sc of theirs.scenes) for (const s of sc.shots) now.set(s.id, s.done)
+  let changed = false
+  const scenes = mine.scenes.map((sc) => ({ ...sc, shots: sc.shots.map((s) => {
+    const t = now.get(s.id)
+    if (t === undefined || t === s.done) return s
+    const o = old.get(s.id)
+    if (o === undefined || (o !== t && s.done === o)) { changed = true; return { ...s, done: t } }
+    return s
+  }) }))
+  return changed ? { ...mine, scenes } : null
+}
+
+async function save(p: Project): Promise<Project | null> {
+  let merged: Project | null = null
+  local.set(PENDING() + p.id, { ...p, updatedAt: Date.now() })
+  // has the list changed in the cloud since this page read it? (a tiny question first, the list only if so)
+  const known = stamp.get(p.id)
+  if (known) {
+    const { data: there } = await sb.from('roarlist_projects').select('updated_at').eq('id', p.id).maybeSingle()
+    if (there && there.updated_at !== known) {
+      const row = must(await sb.from('roarlist_projects').select('data, updated_at').eq('id', p.id).maybeSingle()) as any
+      if (row) { merged = mergeDone(p, clean(row.data, p.id), base.get(p.id)); seen(clean(row.data, p.id), row.updated_at) }
+    }
+  }
+  const data = { ...clean(merged || p, p.id), updatedAt: Date.now() }
   local.set(PENDING() + p.id, data)
   remember(data)
-  const updated = must(await sb.from('roarlist_projects').update({ data }).eq('id', p.id).select('id'))
-  if (!updated?.length) must(await sb.from('roarlist_projects').insert({ id: p.id, data }))
+  const updated = must(await sb.from('roarlist_projects').update({ data }).eq('id', p.id).select('id, updated_at')) as any[]
+  let at = updated?.[0]?.updated_at
+  if (!updated?.length) at = (must(await sb.from('roarlist_projects').insert({ id: p.id, data }).select('updated_at')) as any[])?.[0]?.updated_at
+  seen(data, at)
   // a newer edit may have been kept while this one travelled: only this exact version is cleared
   if (pending(p.id)?.updatedAt === data.updatedAt) local.del(PENDING() + p.id)
+  return merged
 }
 
 // lists typed into while the connection was down go up now (the newer of the two wins)
@@ -210,7 +249,7 @@ export type Memory = {
   imageNow?(pid: string, file: string): string
 }
 
-export const webApi: ListApi & Memory & { update: any } = {
+export const webApi: Omit<ListApi, 'save'> & { save(p: Project): Promise<Project | null> } & Memory & { update: any } = {
   platform: 'web',
   // a picture already in this session's memory, or ''
   imageNow(pid: string, file: string) { return urls.get(`${pid}/${file}`) || '' },
@@ -226,8 +265,8 @@ export const webApi: ListApi & Memory & { update: any } = {
     })
   },
   async list() {
-    const rows = must(await sb.from('roarlist_projects').select('id, data').order('updated_at', { ascending: false }))
-    let all = (rows || []).map((r: any) => clean(r.data, r.id))
+    const rows = must(await sb.from('roarlist_projects').select('id, data, updated_at').order('updated_at', { ascending: false }))
+    let all = (rows || []).map((r: any) => { const x = clean(r.data, r.id); seen(x, r.updated_at); return x })
     if (local.keys(PENDING()).length) {
       await sendPending(all)
       all = all.map((x) => pending(x.id) || full.get(x.id) || x)

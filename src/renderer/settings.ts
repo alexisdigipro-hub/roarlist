@@ -19,6 +19,7 @@ export type Settings = {
   aspect: string                 // for new shot lists
   lens: string                   // for the first shot of a new list
   columns: Record<string, boolean> // false hides that column in the list
+  widths: Record<string, number> // a column's width in px, dragged in the list's header (none: its own width)
   paper: 'A4' | 'Letter'
   pdfFrames: boolean             // frames in the list PDF
   confirmDelete: boolean         // ask before deleting a shot
@@ -33,15 +34,35 @@ export const ACCENTS: [string, string][] = [
   ['red', '#d40000'], ['coral', '#ff6b57'], ['orange', '#f97316'], ['yellow', '#facc15'], ['green', '#22c55e'],
   ['cyan', '#22d3ee'], ['blue', '#3b82f6'], ['violet', '#8b5cf6'], ['magenta', '#d946ef'], ['white', '#ffffff'],
 ]
-export const FONTS: [string, string, string][] = [
-  ['system', 'SF Pro / System', "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif"],
-  ['inter', 'Inter', "'Inter', -apple-system, sans-serif"],
-  ['manrope', 'Manrope', "'Manrope', -apple-system, sans-serif"],
-  ['dm', 'DM Sans', "'DM Sans', -apple-system, sans-serif"],
-  ['grotesk', 'Space Grotesk', "'Space Grotesk', -apple-system, sans-serif"],
-  ['jost', 'Jost', "Jost, Futura, 'Century Gothic', sans-serif"],
-  ['serif', 'Serif', "Georgia, 'Times New Roman', serif"],
-  ['mono', 'Mono', "'JetBrains Mono', ui-monospace, Menlo, monospace"],
+// Every font here has Greek letters (Alex, 10 Dec 2026: "about 20 from Google, Greek"), each checked for its Greek
+// subset on Google Fonts. [key, name, CSS stack, Google Fonts family spec ('' = on the computer already)]
+const gf = (name: string, fallback = 'sans-serif') => `'${name}', -apple-system, ${fallback}`
+export const FONTS: [string, string, string, string][] = [
+  ['system', 'SF Pro / System', "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif", ''],
+  ['inter', 'Inter', gf('Inter'), 'Inter:wght@400;500;600;700'],
+  ['manrope', 'Manrope', gf('Manrope'), 'Manrope:wght@400;500;600;700'],
+  ['roboto', 'Roboto', gf('Roboto'), 'Roboto:wght@400;500;700'],
+  ['opensans', 'Open Sans', gf('Open Sans'), 'Open+Sans:wght@400;500;600;700'],
+  ['noto', 'Noto Sans', gf('Noto Sans'), 'Noto+Sans:wght@400;500;600;700'],
+  ['ubuntu', 'Ubuntu', gf('Ubuntu'), 'Ubuntu:wght@400;500;700'],
+  ['fira', 'Fira Sans', gf('Fira Sans'), 'Fira+Sans:wght@400;500;600;700'],
+  ['plex', 'IBM Plex Sans', gf('IBM Plex Sans'), 'IBM+Plex+Sans:wght@400;500;600;700'],
+  ['commissioner', 'Commissioner', gf('Commissioner'), 'Commissioner:wght@400;500;600;700'],
+  ['source', 'Source Sans 3', gf('Source Sans 3'), 'Source+Sans+3:wght@400;500;600;700'],
+  ['sofia', 'Sofia Sans', gf('Sofia Sans'), 'Sofia+Sans:wght@400;500;600;700'],
+  ['geologica', 'Geologica', gf('Geologica'), 'Geologica:wght@400;500;600;700'],
+  ['condensed', 'Roboto Condensed', gf('Roboto Condensed'), 'Roboto+Condensed:wght@400;500;700'],
+  ['alegreya', 'Alegreya Sans', gf('Alegreya Sans'), 'Alegreya+Sans:wght@400;500;700'],
+  ['comfortaa', 'Comfortaa', gf('Comfortaa'), 'Comfortaa:wght@400;500;600;700'],
+  ['play', 'Play', gf('Play'), 'Play:wght@400;700'],
+  ['notoserif', 'Noto Serif', gf('Noto Serif', 'serif'), 'Noto+Serif:wght@400;500;600;700'],
+  ['slab', 'Roboto Slab', gf('Roboto Slab', 'serif'), 'Roboto+Slab:wght@400;500;600;700'],
+  ['literata', 'Literata', gf('Literata', 'serif'), 'Literata:wght@400;500;600;700'],
+  ['garamond', 'EB Garamond', gf('EB Garamond', 'serif'), 'EB+Garamond:wght@400;500;600;700'],
+  ['didot', 'GFS Didot', gf('GFS Didot', 'serif'), 'GFS+Didot'],
+  ['serif', 'Georgia', "Georgia, 'Times New Roman', serif", ''],
+  ['robotomono', 'Roboto Mono', gf('Roboto Mono', 'monospace'), 'Roboto+Mono:wght@400;500;700'],
+  ['mono', 'JetBrains Mono', "'JetBrains Mono', ui-monospace, Menlo, monospace", 'JetBrains+Mono:wght@400;500;700'],
 ]
 export const TEXT_SIZES = [12.5, 13.5, 14, 15, 16.5]
 export const COLUMNS = ['frame', 'size', 'angle', 'move', 'lens', 'cast', 'duration', 'notes'] as const
@@ -49,7 +70,7 @@ export const COLUMNS = ['frame', 'size', 'angle', 'move', 'lens', 'cast', 'durat
 export const DEFAULTS: Settings = {
   theme: 'ember', mode: 'dark', accent: 'red', font: 'system', radius: 12, density: 'standard', textSize: 2,
   motion: true, focusRings: false, glass: true, lite: false,
-  language: 'system', aspect: '16:9', lens: '', columns: {}, paper: 'A4', pdfFrames: true, confirmDelete: false,
+  language: 'system', aspect: '16:9', lens: '', columns: {}, widths: {}, paper: 'A4', pdfFrames: true, confirmDelete: false,
 }
 
 const KEY = 'roarlist-settings'
@@ -60,6 +81,8 @@ export function load(): Settings {
     // settings from 0.3.0: mode 'system', textSize as a word
     if (raw.mode === 'system') raw.mode = 'auto'
     if (typeof raw.textSize === 'string') raw.textSize = { small: 1, standard: 2, large: 3 }[raw.textSize as string] ?? 2
+    // fonts with no Greek letters (DM Sans, Space Grotesk, Jost) left the list on 10 Dec 2026
+    if (raw.font && !FONTS.some(([k]) => k === raw.font)) raw.font = 'system'
     return { ...DEFAULTS, ...raw }
   } catch { return { ...DEFAULTS } }
 }
@@ -91,15 +114,35 @@ const inkOn = (hex: string) => {
   const n = parseInt(hex.slice(1), 16)
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 160 ? '#111111' : '#ffffff'
 }
-const GOOGLE = { inter: 'Inter:wght@400;500;600;700', manrope: 'Manrope:wght@400;500;600;700', dm: 'DM+Sans:wght@400;500;600;700', grotesk: 'Space+Grotesk:wght@400;500;600;700', mono: 'JetBrains+Mono:wght@400;500;700' } as Record<string, string>
-
 // a chosen web font is fetched the first time it is used (the desktop app falls back to the system font offline)
 function loadFont(key: string) {
-  const fam = GOOGLE[key]
+  const fam = FONTS.find(([k]) => k === key)?.[3]
   if (!fam || document.getElementById(`font-${key}`)) return
   const l = document.createElement('link')
   l.id = `font-${key}`; l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${fam}&display=swap`
   document.head.appendChild(l)
+}
+
+// Settings shows each font with a sample: only the sample's letters are fetched (a few KB a font), under a name of
+// their own ("S Inter"), so they never stand in for the whole font once it is chosen
+export const SAMPLE = 'Αα Σκηνή 1Α'
+let samples: Promise<void> | null = null
+export function loadSamples() {
+  if (samples) return samples
+  const fams = FONTS.map(([, , , f]) => f.split(':')[0]).filter(Boolean)
+  const url = `https://fonts.googleapis.com/css2?${fams.map((f) => `family=${f}`).join('&')}&text=${encodeURIComponent(SAMPLE)}&display=swap`
+  samples = fetch(url).then((r) => r.text()).then((css) => {
+    const st = document.createElement('style')
+    st.id = 'font-samples'
+    st.textContent = css.replace(/font-family: '([^']+)'/g, "font-family: 'S $1'")
+    document.head.appendChild(st)
+  }).catch(() => { samples = null })
+  return samples
+}
+export const sampleStack = (key: string) => {
+  const f = FONTS.find(([k]) => k === key)
+  if (!f) return undefined
+  return f[3] ? `'S ${f[1]}', ${f[2]}` : f[2]
 }
 
 export function apply() {
