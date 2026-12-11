@@ -463,3 +463,6 @@ html[data-still] .fv-slide, html[data-lite] .fv-slide { animation: none; }
 .order-list.dragging { cursor: grabbing; }
 .order-grip { display: grid; place-items: center; width: 22px; color: var(--muted); }
 .order-row:hover .order-grip, .order-row.lifted .order-grip { color: var(--text); }
+
+/* Inside RoarSet (Alex, 11 Dec 2026): RoarSet's bar carries the name and On set, so RoarList's own step aside */
+html.rs-embed .side .brand, html.rs-embed .on-set { display: none; }
