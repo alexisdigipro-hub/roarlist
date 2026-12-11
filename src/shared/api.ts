@@ -60,6 +60,7 @@ export type Scene = {
   shots: Shot[]
   plan?: Plan         // the floor plan with cameras and lights, when the scene has one
   script?: ScriptPara[] // the scene's script, paragraph by paragraph
+  src?: string        // RoarSet: the RoarWriter scene heading this scene came from (its element id)
 }
 
 export type Project = {
@@ -73,6 +74,7 @@ export type Project = {
   notes: string
   scenes: Scene[]
   order?: string[]    // shooting order: scene ids as On set shows them ([] = the script's order)
+  writer?: string     // RoarSet: the RoarWriter script this list was made from (its id)
   createdAt: number
   updatedAt: number
 }

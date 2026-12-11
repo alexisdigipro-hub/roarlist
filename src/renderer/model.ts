@@ -1,5 +1,6 @@
 // Small pure helpers the screens use to change a project (each returns a new project, nothing is mutated).
-import type { Project, Scene, Shot } from '../shared/api'
+import type { Project, Scene, ScriptPara, Shot } from '../shared/api'
+import { caps } from '../shared/caps'
 
 export const uid = () => crypto.randomUUID()
 export const newShot = (from?: Partial<Shot>): Shot => ({
@@ -94,4 +95,57 @@ export async function ingestImage(projectId: string, file: Blob): Promise<string
     bmp.close()
   }
   return window.roarlist.saveImage(projectId, await blob.arrayBuffer(), ext)
+}
+
+/* RoarSet (Alex, 11 Dec 2026: RoarWriter and RoarList under one roof): a RoarWriter script made into a shot list,
+   or brought up to date in the list made from it before. Every scene heading becomes a scene (its number as the
+   script prints it), its lines become the scene's script paragraphs: an action on its own, a name with its
+   parenthetical and dialogue together, set as On set reads a screenplay. Nothing already planned is lost: a scene
+   keeps its shots, plan and order (found again by the heading's id), a paragraph keeps its ticks and its shots
+   (found again by its words), and a scene the script no longer has stays at the end with what was planned in it. */
+export type WriterScript = { id: string; title: string; els: { id: string; t: string; x: string }[]; numbers?: Record<string, string> }
+
+const writerParas = (els: WriterScript['els']) => {
+  const out: string[] = []
+  for (let i = 0; i < els.length; i++) {
+    const e = els[i], x = (e.x || '').trim()
+    if (!x) continue
+    if (e.t === 'character') {
+      const lines = [caps(x)]
+      while (i + 1 < els.length && ['paren', 'dialogue', 'lyric'].includes(els[i + 1].t)) {
+        const n = els[++i], y = (n.x || '').trim()
+        if (y) lines.push(n.t === 'paren' && !/^\(/.test(y) ? `(${y})` : y)
+      }
+      out.push(lines.join('\n'))
+    } else if (e.t === 'transition') continue
+    else out.push(x)
+  }
+  return out
+}
+
+export function fromScript(ws: WriterScript, base: Project): Project {
+  const heads = ws.els.map((e, i) => [e, i] as const).filter(([e]) => e.t === 'scene' || e.t === 'page')
+  const bySrc = new Map(base.scenes.filter((sc) => sc.src).map((sc) => [sc.src!, sc]))
+  // a list that was planned before it knew the script: its scenes are matched in order the first time
+  const loose = base.writer ? [] : base.scenes.filter((sc) => !sc.src)
+  const used = new Set<string>()
+  const scenes: Scene[] = heads.map(([h, at], k) => {
+    const next = heads[k + 1]?.[1] ?? ws.els.length
+    const texts = writerParas(ws.els.slice(at + 1, next))
+    const was = bySrc.get(h.id) || loose[k]
+    if (was) used.add(was.id)
+    const old = new Map((was?.script || []).map((p) => [p.text.trim(), p]))
+    const script: ScriptPara[] = texts.map((text) => {
+      const p = old.get(text)
+      if (p) { old.delete(text); return p }
+      return { id: uid(), text, shots: [], done: false }
+    })
+    const heading = caps((h.x || '').trim())
+    const number = ws.numbers?.[h.id] || String(k + 1)
+    if (was) return { ...was, src: h.id, number, heading, script }
+    return { ...newScene(number), src: h.id, heading, script }
+  })
+  // what was planned in scenes the script no longer has is kept, after the rest
+  const kept = base.scenes.filter((sc) => !used.has(sc.id) && (sc.shots.some((s) => s.description || s.image || s.size) || sc.plan))
+  return { ...base, title: base.title || ws.title, writer: ws.id, scenes: [...scenes, ...kept], updatedAt: Date.now() }
 }

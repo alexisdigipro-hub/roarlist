@@ -51,6 +51,10 @@ const upsert = (ls: ProjectSummary[] | null, p: Project) => {
   return ls.some((x) => x.id === p.id) ? ls.map((x) => (x.id === p.id ? s : x)) : [s, ...ls]
 }
 const SCROLL = 'roarlist-scroll'
+// RoarSet (Alex, 11 Dec 2026): RoarList as the Shots space of RoarSet, in its frame on the same site
+const SUITE = (() => { try { return window.parent !== window && new URLSearchParams(location.search).has('suite') && parent.location.origin === location.origin } catch { return false } })()
+if (SUITE) document.documentElement.classList.add('rs-embed')
+const toSuite = (msg: object) => { if (SUITE) parent.postMessage({ rs: 1, ...msg }, location.origin) }
 // the team's words for the suggestions: on the web the whole lists are in memory; elsewhere only the open one
 const learnFrom = (open: Project | null) => learn(api.all ? api.all() : open ? [open] : [])
 
@@ -369,6 +373,43 @@ export default function App() {
   }, [undo])
 
   useEffect(() => { localStorage.setItem('view', view) }, [view])
+
+  // RoarSet: open a list it names, or make the shot list of the script open in Write (or bring it up to date)
+  useEffect(() => {
+    if (!SUITE) return
+    const on = async (e: MessageEvent) => {
+      const d = e.data
+      if (e.source !== parent || e.origin !== location.origin || !d || d.rs !== 1) return
+      if (d.type === 'open' && d.id) open(d.id)
+      if (d.type === 'from-script' && d.script) {
+        try {
+          await flush()
+          if (!api.all) await api.list()
+          let base = (api.all?.() || []).find((x) => x.writer === d.script.id) || null
+          const fresh = !base
+          if (!base) {
+            base = await api.create('')
+            const s = S.get()
+            base = { ...base, aspect: s.aspect, scenes: [] }
+          }
+          const next = M.fromScript(d.script, base)
+          await api.save(next)
+          history.current = []
+          cur.current = next
+          localStorage.setItem('last', next.id)
+          flip(() => { setP(next); setLists((ls) => upsert(ls, next)) })
+          toSuite({ type: 'built', id: next.id, fresh, scenes: next.scenes.length })
+        } catch (err) {
+          toSuite({ type: 'built', error: String((err as Error)?.message || err) })
+        }
+      }
+    }
+    addEventListener('message', on)
+    toSuite({ type: 'ready' })
+    return () => removeEventListener('message', on)
+  }, [open, flush])
+  // RoarSet shows which list is open
+  useEffect(() => { toSuite({ type: 'at', id: p?.id || null, title: p?.title || '', writer: p?.writer || null }) }, [p?.id, p?.title, p?.writer])
   // RoarMe's opening: the side slides in and the page rises, only the first moment
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id) }, [])
 
