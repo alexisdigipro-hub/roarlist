@@ -15,7 +15,7 @@ import { shootingOrder } from '../components/OrderSheet'
 import { fmtDur, ratio, shotNo } from '../../shared/print'
 import { val } from '../i18n'
 import { currentSession, sb } from '../cloud'
-import { PlanView, ScriptView } from './views'
+import { PlanView } from './views'
 import { imagesOf } from '../../shared/clean'
 import './set.css'
 
@@ -91,10 +91,10 @@ const I = {
   script: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 15.5h6M10 19h3',
 }
 
-type View = 'list' | 'board' | 'plan' | 'script'
+type View = 'list' | 'board' | 'plan'
 const VIEWS: { v: View; d: string; label: string }[] = [
   { v: 'list', d: I.list, label: 'List' }, { v: 'board', d: I.board, label: 'Storyboard' },
-  { v: 'plan', d: I.plan, label: 'Plan' }, { v: 'script', d: I.script, label: 'Script' },
+  { v: 'plan', d: I.plan, label: 'Plan' },
 ]
 // which view was open last (it used to be only List or Storyboard, kept as 'rlset:board')
 const firstView = (): View => { const v = read<string>('rlset:view', ''); return (VIEWS.some((x) => x.v === v) ? v : read('rlset:board', false) ? 'board' : 'list') as View }
@@ -310,23 +310,6 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
     sync()
   }
 
-  // a script paragraph's tick, the same way as a shot's: kept on the device, sent up with the next signal
-  const tickPara = (paraId: string) => {
-    if (!p || !edit) return
-    const x = p.scenes.flatMap((sc) => sc.script || []).find((y) => y.id === paraId)
-    if (!x) return
-    const done = !x.done
-    const q = read<Queue>(K.queue(id), {})
-    q[`p:${paraId}`] = done
-    write(K.queue(id), q)
-    const next = withQueue(p, { [`p:${paraId}`]: done })
-    setP(next)
-    keep(next)
-    setStatus('waiting')
-    try { navigator.vibrate?.(done ? 18 : [8, 40, 8]) } catch { /* no vibration */ }
-    sync()
-  }
-
   const c = useMemo(() => (p ? count(p) : { shots: 0, done: 0 }), [p])
   if (!p) {
     return (
@@ -366,7 +349,6 @@ function OnSet({ id, onLists }: { id: string; onLists: () => void }) {
       {p.notes && <div className="set-note">{p.notes}</div>}
       <main key={view} className={`set-list set-in is-${view}`}>
         {view === 'plan' && <PlanView p={p} scenes={order} load={load} />}
-        {view === 'script' && <ScriptView p={p} scenes={order} r={r} hideDone={hideDone} edit={edit} load={load} onPara={tickPara} onShot={tick} />}
         {(view === 'list' || view === 'board') && order.map((sc) => {
           const shots = sc.shots.map((s, i) => ({ s, no: shotNo(sc.number, i) })).filter((x) => !hideDone || !x.s.done)
           const d = sc.shots.filter((s) => s.done).length

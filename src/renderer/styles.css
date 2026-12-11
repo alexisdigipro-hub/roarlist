@@ -465,4 +465,4 @@ html[data-still] .fv-slide, html[data-lite] .fv-slide { animation: none; }
 .order-row:hover .order-grip, .order-row.lifted .order-grip { color: var(--text); }
 
 /* Inside RoarSet (Alex, 11 Dec 2026): RoarSet's bar carries the name and On set, so RoarList's own step aside */
-html.rs-embed .side .brand, html.rs-embed .on-set { display: none; }
+html.rs-embed .side .brand, html.rs-embed .on-set, html.rs-embed .bar > .seg { display: none; }

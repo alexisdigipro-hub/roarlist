@@ -175,7 +175,6 @@ app.whenReady().then(() => {
         { label: 'Export PDF (List)…', accelerator: 'CmdOrCtrl+P', click: () => menu('export-pdf') },
         { label: 'Export PDF (Storyboard)…', accelerator: 'CmdOrCtrl+Shift+P', click: () => menu('export-board') },
         { label: 'Export PDF (Floor plans & lights)…', click: () => menu('export-plan') },
-        { label: 'Export PDF (Script checklist)…', click: () => menu('export-script') },
         { label: 'Export Web Page…', click: () => menu('export-html') },
         { label: 'Save as .roarlist…', accelerator: 'CmdOrCtrl+Shift+S', click: () => menu('export-file') },
         { type: 'separator' },

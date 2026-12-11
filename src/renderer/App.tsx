@@ -7,7 +7,6 @@ import { ASPECTS, printLabels, t } from './i18n'
 import * as M from './model'
 import { api, isDemo, isWeb } from './api'
 import { Board } from './components/Board'
-import { ScriptView } from './components/Script'
 import { PlanView } from './components/Plan'
 import { Icon } from './components/Icon'
 import { Img } from './components/Img'
@@ -69,7 +68,11 @@ const focusShot = (id: string) => later(() => {
 export default function App() {
   const [lists, setLists] = useState<ProjectSummary[] | null>(null)
   const [p, setP] = useState<Project | null>(null)
-  const [view, setView] = useState<PrintMode>(() => (localStorage.getItem('view') as PrintMode) || 'list')
+  const [view, setView] = useState<PrintMode>(() => {
+    // the Script tab is gone (Alex, 12 Dec 2026: "take it out completely"); a page left on it opens on the list
+    const v = (SUITE && new URLSearchParams(location.search).get('view')) || localStorage.getItem('view')
+    return v === 'board' || v === 'plan' ? v : 'list'
+  })
   const [menu, setMenu] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
@@ -340,7 +343,6 @@ export default function App() {
     else if (c === 'export-pdf') exportAs('pdf')
     else if (c === 'export-board') exportAs('board')
     else if (c === 'export-plan') exportAs('plan')
-    else if (c === 'export-script') exportAs('script')
     else if (c === 'export-html') exportAs('html')
     else if (c === 'export-file') exportAs('file')
     else if (c === 'add-scene') o.addScene()
@@ -381,6 +383,8 @@ export default function App() {
       const d = e.data
       if (e.source !== parent || e.origin !== location.origin || !d || d.rs !== 1) return
       if (d.type === 'open' && d.id) open(d.id)
+      // the studio's island picks the tool: Shot list, Storyboard or Light plan are the list's three views
+      if (d.type === 'view' && (d.view === 'list' || d.view === 'board' || d.view === 'plan')) setView((v) => (v === d.view ? v : d.view))
       if (d.type === 'from-script' && d.script) {
         try {
           await flush()
@@ -409,7 +413,20 @@ export default function App() {
     return () => removeEventListener('message', on)
   }, [open, flush])
   // RoarSet shows which list is open
-  useEffect(() => { toSuite({ type: 'at', id: p?.id || null, title: p?.title || '', writer: p?.writer || null }) }, [p?.id, p?.title, p?.writer])
+  // and what the island shows live: shots ticked, pictures in the storyboard, lights on the plans
+  const live = (() => {
+    let shots = 0, done = 0, frames = 0, lights = 0, plans = 0
+    for (const sc of p?.scenes || []) {
+      for (const s of sc.shots) { shots++; if (s.done) done++; if (s.image) frames++ }
+      if (sc.plan) { plans++; lights += sc.plan.items.filter((x) => x.kind === 'light').length }
+    }
+    return `${shots}|${done}|${frames}|${lights}|${plans}|${p?.date || ''}`
+  })()
+  useEffect(() => {
+    const [shots, done, frames, lights, plans] = live.split('|').map(Number)
+    toSuite({ type: 'at', id: p?.id || null, title: p?.title || '', writer: p?.writer || null, date: p?.date || '', shots, done, frames, lights, plans })
+  }, [p?.id, p?.title, p?.writer, live])
+  useEffect(() => { toSuite({ type: 'view', view }) }, [view])
   // RoarMe's opening: the side slides in and the page rises, only the first moment
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id) }, [])
 
@@ -541,7 +558,6 @@ export default function App() {
               <button className={view === 'list' ? 'on' : ''} onClick={() => view !== 'list' && swap(() => setView('list'))}><Icon name="list" size={16} />{t.list}</button>
               <button className={view === 'board' ? 'on' : ''} onClick={() => view !== 'board' && swap(() => setView('board'))}><Icon name="board" size={16} />{t.board}</button>
               <button className={view === 'plan' ? 'on' : ''} onClick={() => view !== 'plan' && swap(() => setView('plan'))}><Icon name="plan" size={16} />{t.pl.tab}</button>
-              <button className={view === 'script' ? 'on' : ''} onClick={() => view !== 'script' && swap(() => setView('script'))}><Icon name="script" size={16} />{t.sc.tab}</button>
             </Lens>
             <span className="grow" />
             {/* On set (Alex, 10 Dec 2026): the list read only and full screen for a tablet, only the ticks work, offline (set/) */}
@@ -557,7 +573,6 @@ export default function App() {
                     <button onClick={() => exportAs('pdf')}><Icon name="list" size={16} />{t.pdfList}</button>
                     <button onClick={() => exportAs('board')}><Icon name="board" size={16} />{t.pdfBoard}</button>
                     <button onClick={() => exportAs('plan')}><Icon name="plan" size={16} />{t.pdfPlan}</button>
-                    <button onClick={() => exportAs('script')}><Icon name="script" size={16} />{t.pdfScript}</button>
                     <button onClick={() => exportAs('html')}><Icon name="download" size={16} />{t.html}</button>
                     <button onClick={() => exportAs('file')}><Icon name="clapper" size={16} /><span>{t.file}<small className="muted">{t.fileHint}</small></span></button>
                   </div>
@@ -583,7 +598,7 @@ export default function App() {
               </div>
               <textarea className="doc-notes" rows={1} value={p.notes} placeholder={t.projectNotes} onChange={(e) => edit((x) => ({ ...x, notes: e.target.value }))} />
             </header>
-            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : view === 'plan' ? <PlanView p={p} ops={stable.current} /> : view === 'script' ? <ScriptView p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
+            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : view === 'plan' ? <PlanView p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
           </div>
         </main>
       )}
