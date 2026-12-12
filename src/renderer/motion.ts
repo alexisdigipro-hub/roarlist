@@ -71,3 +71,14 @@ export function swap(change: () => void) {
   const vt = d.startViewTransition(() => flushSync(change))
   vt.finished.finally(() => document.documentElement.classList.remove('vt-swap'))
 }
+
+// a page sliding in from one side (RoarSet's tabs, Alex 12 Dec 2026: "the pages leave with a slide, right or left"):
+// dir 1 = the new page comes from the right, -1 = from the left
+export function slide(dir: 1 | -1, change: () => void) {
+  const d = document as any
+  if (still() || !d.startViewTransition) { change(); return }
+  const c = dir > 0 ? 'vt-next' : 'vt-prev'
+  document.documentElement.classList.add(c)
+  const vt = d.startViewTransition(() => flushSync(change))
+  vt.finished.finally(() => document.documentElement.classList.remove(c))
+}

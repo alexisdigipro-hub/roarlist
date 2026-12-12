@@ -73,3 +73,13 @@ html[data-density='relaxed'] .scene { margin-bottom: 26px; }
 html.vt-swap::view-transition-old(root) { animation: rl-vt-out .2s ease both; }
 html.vt-swap::view-transition-new(root) { animation: rl-vt-in .42s cubic-bezier(.2, .9, .25, 1) both; }
 .pic-spot { position: absolute; inset: 0; pointer-events: none; }
+
+/* RoarSet's tabs and its projects home: the old page leaves to one side, the new one comes in from the other */
+html.vt-next::view-transition-old(root) { animation: rl-out-l .55s cubic-bezier(.65, 0, .35, 1) both; }
+html.vt-next::view-transition-new(root) { animation: rl-in-r .55s cubic-bezier(.65, 0, .35, 1) both; }
+html.vt-prev::view-transition-old(root) { animation: rl-out-r .55s cubic-bezier(.65, 0, .35, 1) both; }
+html.vt-prev::view-transition-new(root) { animation: rl-in-l .55s cubic-bezier(.65, 0, .35, 1) both; }
+@keyframes rl-out-l { to { transform: translateX(-100%); } }
+@keyframes rl-out-r { to { transform: translateX(100%); } }
+@keyframes rl-in-r { from { transform: translateX(100%); } }
+@keyframes rl-in-l { from { transform: translateX(-100%); } }

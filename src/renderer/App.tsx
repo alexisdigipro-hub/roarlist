@@ -7,7 +7,6 @@ import { ASPECTS, printLabels, t } from './i18n'
 import * as M from './model'
 import { api, isDemo, isWeb } from './api'
 import { Board } from './components/Board'
-import { ScriptView } from './components/Script'
 import { PlanView } from './components/Plan'
 import { Icon } from './components/Icon'
 import { Img } from './components/Img'
@@ -19,7 +18,7 @@ import * as S from './settings'
 import { Lens } from './ui'
 import { importLegacy, loadAccountSettings, saveAccountSettings } from './web-api'
 import { local } from './cache'
-import { flip, leave, swap } from './motion'
+import { flip, leave, slide, swap } from './motion'
 import { learn, useVocab } from './smart'
 import { ShotList } from './components/ShotList'
 
@@ -69,8 +68,14 @@ const focusShot = (id: string) => later(() => {
 export default function App() {
   const [lists, setLists] = useState<ProjectSummary[] | null>(null)
   const [p, setP] = useState<Project | null>(null)
-  const [view, setView] = useState<PrintMode>(() => (localStorage.getItem('view') as PrintMode) || 'list')
+  const [view, setView] = useState<PrintMode>(() => {
+    // the Script tab is gone (Alex, 12 Dec 2026: "take it out completely"); a page left on it opens on the list
+    const v = (SUITE && new URLSearchParams(location.search).get('view')) || localStorage.getItem('view')
+    return v === 'board' || v === 'plan' ? v : 'list'
+  })
   const [menu, setMenu] = useState(false)
+  // inside RoarSet every tab opens on its projects home (Alex, 12 Dec 2026), a card per shot list
+  const [home, setHome] = useState(SUITE)
   const [orderOpen, setOrderOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
   const [settings, setSettings] = useState<false | 'appearance' | 'keys'>(false)
@@ -340,7 +345,6 @@ export default function App() {
     else if (c === 'export-pdf') exportAs('pdf')
     else if (c === 'export-board') exportAs('board')
     else if (c === 'export-plan') exportAs('plan')
-    else if (c === 'export-script') exportAs('script')
     else if (c === 'export-html') exportAs('html')
     else if (c === 'export-file') exportAs('file')
     else if (c === 'add-scene') o.addScene()
@@ -380,7 +384,10 @@ export default function App() {
     const on = async (e: MessageEvent) => {
       const d = e.data
       if (e.source !== parent || e.origin !== location.origin || !d || d.rs !== 1) return
-      if (d.type === 'open' && d.id) open(d.id)
+      if (d.type === 'open' && d.id) { setHome(false); open(d.id) }
+      // RoarSet's tabs pick the view (Shot list, Storyboard, Light plan), sliding the page in from the tab's side
+      if (d.type === 'view' && (d.view === 'list' || d.view === 'board' || d.view === 'plan')) slide(d.dir < 0 ? -1 : 1, () => setView(d.view))
+      if (d.type === 'home') slide(-1, () => setHome(true))
       if (d.type === 'from-script' && d.script) {
         try {
           await flush()
@@ -397,7 +404,7 @@ export default function App() {
           history.current = []
           cur.current = next
           localStorage.setItem('last', next.id)
-          flip(() => { setP(next); setLists((ls) => upsert(ls, next)) })
+          flip(() => { setP(next); setHome(false); setLists((ls) => upsert(ls, next)) })
           toSuite({ type: 'built', id: next.id, fresh, scenes: next.scenes.length })
         } catch (err) {
           toSuite({ type: 'built', error: String((err as Error)?.message || err) })
@@ -409,7 +416,20 @@ export default function App() {
     return () => removeEventListener('message', on)
   }, [open, flush])
   // RoarSet shows which list is open
-  useEffect(() => { toSuite({ type: 'at', id: p?.id || null, title: p?.title || '', writer: p?.writer || null }) }, [p?.id, p?.title, p?.writer])
+  // and what the island shows live: shots ticked, pictures in the storyboard, lights on the plans
+  const live = (() => {
+    let shots = 0, done = 0, frames = 0, lights = 0, plans = 0
+    for (const sc of p?.scenes || []) {
+      for (const s of sc.shots) { shots++; if (s.done) done++; if (s.image) frames++ }
+      if (sc.plan) { plans++; lights += sc.plan.items.filter((x) => x.kind === 'light').length }
+    }
+    return `${shots}|${done}|${frames}|${lights}|${plans}|${p?.date || ''}`
+  })()
+  useEffect(() => {
+    const [shots, done, frames, lights, plans] = live.split('|').map(Number)
+    toSuite({ type: 'at', home, id: home ? null : p?.id || null, title: p?.title || '', writer: p?.writer || null, date: p?.date || '', shots, done, frames, lights, plans })
+  }, [home, p?.id, p?.title, p?.writer, live])
+  useEffect(() => { toSuite({ type: 'view', view }) }, [view])
   // RoarMe's opening: the side slides in and the page rises, only the first moment
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id) }, [])
 
@@ -526,7 +546,54 @@ export default function App() {
         <div className="side-grip" onPointerDown={grip} onDoubleClick={() => { setSideW(270); try { localStorage.removeItem('roarlist-side') } catch { /* private */ } }} />
       </aside>
 
-      {!p ? (
+      {SUITE && home ? (
+        <main className="main rp">
+          <div className="rp-head">
+            <h1>{view === 'board' ? 'Storyboards' : view === 'plan' ? 'Light plans' : t.shotlists}</h1>
+            <label className="rp-search"><Icon name="search" size={15} />
+              <input value={query} placeholder={t.searchPh} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); (e.target as HTMLInputElement).blur() } }} />
+            </label>
+            <span className="grow" />
+            <button className="pill rp-import" onClick={importFile} title={t.open}><Icon name="open" size={16} /><span>{t.open}</span></button>
+            <button className="pill primary" onClick={async () => { await create(); setHome(false) }}><Icon name="plus" size={16} /><span>{t.newList}</span></button>
+          </div>
+          {lists && !lists.length ? (
+            <div className="rp-empty">
+              <div className="empty-mark"><b>ROAR</b><i>SET</i></div>
+              <h2>{t.empty}</h2>
+              <p className="muted">{t.emptySub}</p>
+              <button className="pill primary" onClick={async () => { await create(); setHome(false) }}>{t.start}</button>
+            </div>
+          ) : (
+            <div className="rp-grid" key={query ? 'q' : 'all'}>
+              {query && !shown.length && <div className="muted rp-none">{t.noMatch}</div>}
+              {shown.map((x, i) => {
+                const pc = x.shots ? Math.round((x.done / x.shots) * 100) : 0
+                const go = () => slide(1, () => { setHome(false); if (p?.id !== x.id) open(x.id) })
+                return (
+                  <div key={x.id} role="button" tabIndex={0} className={`rp-card${p?.id === x.id ? ' last' : ''}`} style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
+                    onClick={go} onKeyDown={(e) => { if (e.key === 'Enter') go() }}
+                    onContextMenu={(e) => { e.preventDefault(); setCtx({ id: x.id, x: Math.min(e.clientX, innerWidth - 230), y: Math.min(e.clientY, innerHeight - 260) }) }}>
+                    <div className="rp-cover">{x.cover ? <Img projectId={x.id} file={x.cover} /> : <Icon name="clapper" size={28} />}</div>
+                    <div className="rp-body">
+                      <b className="ellipsis">{x.title || t.untitled}</b>
+                      <div className="rp-meta">
+                        {x.date && <span className="rp-chip"><i />{new Date(x.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}
+                        <span className="muted">{x.done}/{x.shots} {t.shots.toLowerCase()}</span>
+                      </div>
+                      <div className="rp-bar"><i style={{ width: `${pc}%` }} /></div>
+                    </div>
+                    <div className="rp-tools">
+                      <button className="rp-round" title={t.duplicate} aria-label={t.duplicate} onClick={(e) => { e.stopPropagation(); duplicate(x.id, x.title) }}><Icon name="copy" size={15} /></button>
+                      <button className="rp-round danger" title={t.remove} aria-label={t.remove} onClick={(e) => { e.stopPropagation(); removeList(x.id) }}><Icon name="trash" size={15} /></button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </main>
+      ) : !p ? (
         <main className="main empty">
           <div className="empty-mark"><b>ROAR</b><i>LIST</i></div>
           <h2>{t.empty}</h2>
@@ -541,7 +608,6 @@ export default function App() {
               <button className={view === 'list' ? 'on' : ''} onClick={() => view !== 'list' && swap(() => setView('list'))}><Icon name="list" size={16} />{t.list}</button>
               <button className={view === 'board' ? 'on' : ''} onClick={() => view !== 'board' && swap(() => setView('board'))}><Icon name="board" size={16} />{t.board}</button>
               <button className={view === 'plan' ? 'on' : ''} onClick={() => view !== 'plan' && swap(() => setView('plan'))}><Icon name="plan" size={16} />{t.pl.tab}</button>
-              <button className={view === 'script' ? 'on' : ''} onClick={() => view !== 'script' && swap(() => setView('script'))}><Icon name="script" size={16} />{t.sc.tab}</button>
             </Lens>
             <span className="grow" />
             {/* On set (Alex, 10 Dec 2026): the list read only and full screen for a tablet, only the ticks work, offline (set/) */}
@@ -557,7 +623,6 @@ export default function App() {
                     <button onClick={() => exportAs('pdf')}><Icon name="list" size={16} />{t.pdfList}</button>
                     <button onClick={() => exportAs('board')}><Icon name="board" size={16} />{t.pdfBoard}</button>
                     <button onClick={() => exportAs('plan')}><Icon name="plan" size={16} />{t.pdfPlan}</button>
-                    <button onClick={() => exportAs('script')}><Icon name="script" size={16} />{t.pdfScript}</button>
                     <button onClick={() => exportAs('html')}><Icon name="download" size={16} />{t.html}</button>
                     <button onClick={() => exportAs('file')}><Icon name="clapper" size={16} /><span>{t.file}<small className="muted">{t.fileHint}</small></span></button>
                   </div>
@@ -583,7 +648,7 @@ export default function App() {
               </div>
               <textarea className="doc-notes" rows={1} value={p.notes} placeholder={t.projectNotes} onChange={(e) => edit((x) => ({ ...x, notes: e.target.value }))} />
             </header>
-            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : view === 'plan' ? <PlanView p={p} ops={stable.current} /> : view === 'script' ? <ScriptView p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
+            {view === 'list' ? <ShotList p={p} ops={stable.current} /> : view === 'plan' ? <PlanView p={p} ops={stable.current} /> : <Board p={p} ops={stable.current} />}
           </div>
         </main>
       )}

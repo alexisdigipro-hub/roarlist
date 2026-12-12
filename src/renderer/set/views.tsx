@@ -1,11 +1,9 @@
-// On set, the floor plans and the script (Alex, 10 Dec 2026: "here there will be the lighting plan and the script in
-// paragraphs I asked for", on the On set switch next to List | Storyboard). Both read only, like the rest of the page:
-// the plan's marks are tapped to read them (and the cards beside it light their mark), the plan and the recce photos
-// open full screen with two fingers to zoom; the script reads as a screenplay, each paragraph with its tick (the one
-// thing a tap changes) and its shots, a shot opening its frame with its own tick.
+// On set, the floor plans (Alex, 10 Dec 2026, on the On set switch next to List | Storyboard). Read only, like the
+// rest of the page: the plan's marks are tapped to read them (and the cards beside it light their mark), the plan and
+// the recce photos open full screen with two fingers to zoom. (The script view was taken out on 12 Dec 2026, Alex.)
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Plan, PlanItem, Project, Scene, ScriptPara, Shot } from '../../shared/api'
+import type { Plan, PlanItem, Project, Scene, Shot } from '../../shared/api'
 import { caps } from '../../shared/caps'
 import { beamOf, cleanPlan, kelvinColor, lensAngle, planSvg } from '../../shared/plan'
 import { IMG } from '../../shared/clean'
@@ -243,115 +241,6 @@ function Zoom({ title, onClose, children }: { title: string; onClose: () => void
         <div className="sv-zoom-in" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.s})` }}>{children}</div>
       </div>
       <p className="sv-zoom-hint">{v.s > 1 ? `${Math.round(v.s * 100)}%` : 'Two fingers to zoom · tap a mark to read it'}</p>
-    </div>,
-    document.body,
-  )
-}
-
-/* ---------------- the script ---------------- */
-
-// a paragraph as a screenplay sets it: a name in capitals on its own line starts dialogue, (a note in brackets)
-// under it is the parenthetical, anything else is action
-type Block = { kind: 'action' | 'name' | 'paren' | 'line'; text: string }
-const isName = (l: string) => l.length <= 38 && /\p{Lu}/u.test(l) && !/\p{Ll}/u.test(l.replace(/\(.*?\)/g, '')) && !/[.!?;:]$/.test(l.replace(/\(.*?\)/g, '').trim())
-function blocks(text: string): Block[] {
-  const out: Block[] = []
-  let talking = false
-  for (const raw of text.split('\n')) {
-    const l = raw.trim()
-    if (!l) { talking = false; continue }
-    if (isName(l)) { out.push({ kind: 'name', text: l }); talking = true; continue }
-    if (talking && /^\(.*\)$/.test(l)) { out.push({ kind: 'paren', text: l }); continue }
-    out.push({ kind: talking ? 'line' : 'action', text: l })
-  }
-  return out
-}
-
-export function ScriptView({ p, scenes, r, hideDone, edit, load, onPara, onShot }: {
-  p: Project; scenes: Scene[]; r: number; hideDone: boolean; edit: boolean; load: Load
-  onPara: (id: string) => void; onShot: (id: string) => void
-}) {
-  const [open, setOpen] = useState<{ s: Shot; no: string } | null>(null)
-  const any = scenes.some((sc) => sc.script?.length)
-  if (!any) return <Empty title="No script yet" text="Write it in RoarList, in Script: the scene paragraph by paragraph, each tied to its shots. It reads here as a screenplay, and every paragraph gets a tick." />
-  const live = open && scenes.flatMap((sc) => sc.shots).find((s) => s.id === open.s.id)
-  return (
-    <>
-      {scenes.map((sc) => {
-        const list = sc.script || []
-        const nos = sc.shots.map((_, i) => shotNo(sc.number, i))
-        const used = new Set(list.flatMap((x) => x.shots))
-        const loose = nos.filter((n) => !used.has(n))
-        const d = list.filter((x) => x.done).length
-        const shown = hideDone ? list.filter((x) => !x.done) : list
-        if (hideDone && list.length && !shown.length) return null
-        return (
-          <section key={sc.id} className={`set-scene${list.length ? '' : ' sv-dim'}`}>
-            <Head sc={sc} right={list.length ? <span className="set-scene-c">{d}/{list.length}</span> : undefined} />
-            {!list.length && <p className="sv-none">No script for this scene.</p>}
-            <div className="sv-page">
-              {shown.map((x) => (
-                <Para key={x.id} x={x} n={list.indexOf(x) + 1} sc={sc} nos={nos} edit={edit}
-                  onTick={() => onPara(x.id)} onShot={(no) => { const s = sc.shots[nos.indexOf(no)]; if (s) setOpen({ s, no }) }} />
-              ))}
-            </div>
-            {!!list.length && loose.length > 0 && <p className="sv-loose">Shots with no paragraph: <b>{loose.join(' ')}</b></p>}
-          </section>
-        )
-      })}
-      {open && live && <ShotSheet p={p} s={live} no={open.no} r={r} edit={edit} load={load} onTick={() => onShot(live.id)} onClose={() => setOpen(null)} />}
-    </>
-  )
-}
-
-function Para({ x, n, sc, nos, edit, onTick, onShot }: { x: ScriptPara; n: number; sc: Scene; nos: string[]; edit: boolean; onTick: () => void; onShot: (no: string) => void }) {
-  const b = useMemo(() => blocks(x.text), [x.text])
-  return (
-    <div className={`sv-para${x.done ? ' done' : ''}${x.shots.length ? '' : ' no-shot'}`}>
-      <b className="sv-pno">{n}</b>
-      <div className="sv-text">
-        {b.length ? b.map((k, i) => <p key={i} className={`sv-${k.kind}`}>{k.kind === 'name' ? caps(k.text) : k.text}</p>) : <p className="sv-action muted">Empty paragraph</p>}
-        <div className="sv-chips big">
-          {x.shots.map((no) => {
-            const s = sc.shots[nos.indexOf(no)]
-            return s
-              ? <button key={no} className={s.done ? 'ok' : ''} onClick={onShot.bind(null, no)}>{s.done && <Ic d={P.check} size={14} w={2.6} />}{no}</button>
-              : <span key={no} className="gone">{no}</span>
-          })}
-          {!x.shots.length && <span className="warn">No shot covers it</span>}
-        </div>
-      </div>
-      <button className="set-tick" aria-pressed={x.done} aria-label={`Paragraph ${n} ${x.done ? 'checked' : 'not checked'}`} disabled={!edit} onClick={onTick}>
-        <span><Ic d={P.check} size={30} w={2.4} /></span>
-      </button>
-    </div>
-  )
-}
-
-function ShotSheet({ p, s, no, r, edit, load, onTick, onClose }: { p: Project; s: Shot; no: string; r: number; edit: boolean; load: Load; onTick: () => void; onClose: () => void }) {
-  const src = useSrc(load, s.image)
-  const [out, setOut] = useState(false)
-  const close = () => { setOut(true); setTimeout(onClose, 200) }
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const tags = [s.size, val(s.angle), val(s.move), s.lens, fmtDur(s.duration)].filter(Boolean)
-  return createPortal(
-    <div className={`sv-sheet-wrap${out ? ' out' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-      <div className={`sv-sheet${s.done ? ' done' : ''}`} role="dialog" aria-label={`Shot ${no}`} data-pid={p.id}>
-        <div className="sv-sheet-pic">
-          {s.image ? <div className="set-frame" style={{ aspectRatio: String(r) }}>{src && <img src={src} alt="" draggable={false} />}</div> : <div className="set-frame empty" style={{ aspectRatio: String(r) }} />}
-          <b className="set-card-no">{no}</b>
-          <button className="sv-x on-pic" aria-label="Close" onClick={close}><Ic d={P.close} size={20} /></button>
-        </div>
-        <div className="sv-sheet-body">
-          {!!tags.length && <div className="set-tags">{tags.map((t, i) => <span key={i}>{t}</span>)}</div>}
-          {s.description ? <p className="set-desc">{s.description}</p> : <p className="set-desc muted">No description</p>}
-          {s.cast && <p className="set-line"><em>Cast</em>{s.cast}</p>}
-          {s.notes && <p className="set-line"><em>Notes</em>{s.notes}</p>}
-        </div>
-        <button className="sv-sheet-tick" aria-pressed={s.done} disabled={!edit} onClick={onTick}>
-          <span><Ic d={P.check} size={26} w={2.4} /></span>{s.done ? 'Shot done' : 'Mark shot done'}
-        </button>
-      </div>
     </div>,
     document.body,
   )
