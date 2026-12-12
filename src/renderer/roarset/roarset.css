@@ -31,39 +31,6 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: var(-
 .rs-pane[data-pos='right'] { transform: translateX(100%); visibility: hidden; pointer-events: none; }
 .rs-stage { overflow: hidden; }
 
-/* Arduino */
-.rs-ard-pane { padding: 18px; }
-.ard { height: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.ard-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ard-top .grow { flex: 1; }
-.ard-state { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); font-size: 13.5px; font-weight: 600; }
-.ard-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.ard-state.open i { background: var(--ok, #3ee07a); box-shadow: 0 0 10px var(--ok, #3ee07a); animation: ard-beat 1.6s ease-in-out infinite; }
-.ard-state.busy i { background: #f5b44a; }
-@keyframes ard-beat { 50% { opacity: .45; } }
-.ard-bauds { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); }
-.ard-bauds button { height: 30px; padding: 0 12px; border-radius: 999px; border: 0; background: none; color: var(--muted); font: 600 12.5px var(--font); cursor: pointer; transition: background .2s, color .2s; }
-.ard-bauds button.on { background: var(--glass-2, rgba(255, 255, 255, .14)); color: var(--text); }
-.ard-bauds button:disabled { cursor: default; }
-.ard-log { flex: 1; min-height: 0; overflow-y: auto; border-radius: 20px; padding: 14px 16px; background: rgba(0, 0, 0, .28); border: 1px solid var(--edge);
-  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; -webkit-user-select: text; }
-.ard-line { display: flex; gap: 12px; animation: isl-in .3s var(--ease) both; }
-.ard-line time { color: var(--muted); flex: none; }
-.ard-line.out span { color: var(--accent); }
-.ard-line.sys span { color: var(--muted); font-style: italic; }
-.ard-empty, .ard-none { font-family: var(--font); height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; font-family: inherit; }
-.ard-none { max-width: 520px; margin: 0 auto; }
-.ard-none h2 { margin: 6px 0 0; font-size: 21px; }
-.ard-chip { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); margin-bottom: 6px; }
-.ard-saved { display: flex; flex-wrap: wrap; gap: 8px; }
-.ard-cmd { display: inline-flex; align-items: center; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); animation: rs-in .35s var(--spring) both; }
-.ard-cmd button { height: 34px; border: 0; background: none; color: var(--text); font: 600 13px ui-monospace, Menlo, monospace; padding: 0 6px 0 14px; cursor: pointer; }
-.ard-cmd button.x { width: 30px; padding: 0; color: var(--muted); font-size: 16px; }
-.ard-cmd button:disabled { opacity: .45; cursor: default; }
-.ard-send { display: flex; gap: 8px; }
-.ard-send input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); color: var(--text); font: 14px ui-monospace, Menlo, monospace; }
-.ard-send .pill { height: 44px; border-radius: 999px; }
-
 .rs-note { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 7; transform: translate(-50%, 14px) scale(.96); opacity: 0; pointer-events: none;
   padding: 11px 18px; border-radius: 999px; background: var(--float); border: 1px solid var(--edge-2); color: var(--text); font-size: 13.5px;
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--shadow); transition: opacity .25s var(--ease), transform .4s var(--spring); }
@@ -91,5 +58,4 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: var(-
   .rs-tabs button { padding: 0 11px; height: 34px; }
   .rs-acts .rs-act:not(.primary):not([href]), .rs-acts:has(.primary) [href] { display: none; }
   .rs-act { width: 36px; height: 36px; }
-  .rs-ard-pane { padding: 10px; }
 }

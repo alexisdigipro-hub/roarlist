@@ -3,7 +3,8 @@
 // opens on a home with the projects"). One glass bar: the tabs in the middle with the sliding glass lens; a tab further
 // right slides its page in from the right, one further left from the left. The tools: Script (RoarWriter's web
 // version, in a frame, ?suite, its own home with every script), Shot list, Storyboard and Light plan (RoarList, this
-// site, ?suite, its three views, one projects home of cards), Arduino (Web Serial, arduino.tsx). Projects, on the left
+// site, ?suite, its three views, one projects home of cards), Ordino (Roardino App, /roardino/?embed=1&suite=1, its own
+// list of ordinos; Alex 12 Dec: "Roardino App I meant, where we make the ordinos", the tab that first said Arduino). Projects, on the left
 // of the bar, goes back to the tab's projects home.
 // One account: RoarList's sign-in on this site is RoarSet's; RoarWriter gets that session handed over (and every
 // renewal), never its own. Shots from script turns the script open in Script into a shot list, or brings it up to date.
@@ -18,9 +19,8 @@ import './roarset.css'
 import { apply } from '../settings'
 import { sb } from '../cloud'
 import { Lens } from '../ui'
-import { Arduino } from './arduino'
 
-type Tool = 'script' | 'shots' | 'board' | 'light' | 'arduino'
+type Tool = 'script' | 'shots' | 'board' | 'light' | 'ordino'
 const WRITER = (() => {
   // a local RoarWriter for trying things (?writer=http://localhost:5501/), only on this computer
   const w = new URLSearchParams(location.search).get('writer')
@@ -36,7 +36,7 @@ const D = {
   shots: 'M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5',
   board: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z',
   light: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z',
-  arduino: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  ordino: 'M6 3h9l3 3v15H6zM9 10h6M9 13.5h6M9 17h4M15 3v3h3',
   projects: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   make: 'M5 12h11M12 6l6 6-6 6',
   set: 'M6 3h12v18H6zM10 18h4',
@@ -44,7 +44,7 @@ const D = {
 const Ico = ({ d, s = 17 }: { d: string; s?: number }) => <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const TOOLS: { id: Tool; name: string }[] = [
   { id: 'script', name: 'Script' }, { id: 'shots', name: 'Shot list' }, { id: 'board', name: 'Storyboard' },
-  { id: 'light', name: 'Light plan' }, { id: 'arduino', name: 'Arduino' },
+  { id: 'light', name: 'Light plan' }, { id: 'ordino', name: 'Ordino' },
 ]
 const idx = (t: Tool) => TOOLS.findIndex((x) => x.id === t)
 const firstTool = (): Tool => {
@@ -62,12 +62,14 @@ function RoarSet() {
   const [note, setNote] = useState('')
   const writer = useRef<HTMLIFrameElement>(null)
   const shots = useRef<HTMLIFrameElement>(null)
+  const ordino = useRef<HTMLIFrameElement>(null)
+  const [ordinoAt, setOrdinoAt] = useState<string | null>(null) // the ordino open in Ordino
   const pending = useRef<((s: any) => void) | null>(null)
   // the frames' addresses are set once: a new address would reload them
   const [shotsSrc] = useState(() => '../index.html?suite=1&view=' + (VIEW[firstTool()] || 'list'))
 
   const writeOn = signed !== false
-  const shown: Tool = tool === 'script' && !writeOn ? 'shots' : tool
+  const shown: Tool = (tool === 'script' && !writeOn) || (tool === 'ordino' && !signed) ? 'shots' : tool
   const usesList = !!VIEW[shown]
 
   const say = useCallback((t: string) => { setNote(t); setTimeout(() => setNote((n) => (n === t ? '' : n)), 4200) }, [])
@@ -86,6 +88,8 @@ function RoarSet() {
     const { data } = await sb.auth.getSession()
     const s = data.session
     writer.current?.contentWindow?.postMessage({ rs: 1, type: 'session', session: s ? { access_token: s.access_token, expires_at: s.expires_at, user: s.user } : null }, WRITER_ORIGIN)
+    // Roardino App takes the same account's short-lived token (its embed mode), renewed here
+    if (s) ordino.current?.contentWindow?.postMessage({ type: 'roardino:session', access_token: s.access_token }, location.origin)
   }, [])
 
   useEffect(() => {
@@ -100,13 +104,19 @@ function RoarSet() {
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const d = e.data
-      if (!d || d.rs !== 1) return
-      if (e.origin === WRITER_ORIGIN && e.source === writer.current?.contentWindow) {
+      if (!d) return
+      if (d.rs === 1 && e.origin === WRITER_ORIGIN && e.source === writer.current?.contentWindow) {
         if (d.type === 'hello' || d.type === 'need-session') handSession()
         if (d.type === 'signout') sb.auth.signOut()
         if (d.type === 'at') setScript(d.id ? { id: d.id, title: d.title || '' } : null)
         if (d.type === 'script') { pending.current?.(d.script); pending.current = null }
       }
+      if (e.origin === location.origin && e.source === ordino.current?.contentWindow) {
+        if (d.type === 'roardino:ready') handSession()
+        if (d.type === 'roardino:at') setOrdinoAt(d.id || null)
+        return
+      }
+      if (d.rs !== 1) return
       if (e.origin === location.origin && e.source === shots.current?.contentWindow) {
         if (d.type === 'at') setList({ id: d.id || null, writer: d.writer || null, home: !!d.home })
         if (d.type === 'built') {
@@ -132,8 +142,8 @@ function RoarSet() {
     toShots({ type: 'from-script', script: s })
   }
   const openScript = () => { if (!list?.writer) return; toWriter({ type: 'open', id: list.writer }); go('script') }
-  const inProject = shown === 'script' ? !!script : usesList ? !!list && !list.home && !!list.id : false
-  const toProjects = () => (shown === 'script' ? toWriter({ type: 'home' }) : toShots({ type: 'home' }))
+  const inProject = shown === 'script' ? !!script : usesList ? !!list && !list.home && !!list.id : !!ordinoAt
+  const toProjects = () => (shown === 'script' ? toWriter({ type: 'home' }) : usesList ? toShots({ type: 'home' }) : ordino.current?.contentWindow?.postMessage({ type: 'roardino:home' }, location.origin))
 
   // where each page stands: the one shown, the ones left of it out to the left, the rest out to the right
   const pos = (i: number) => (i === idx(shown) ? 'on' : i < idx(shown) ? 'left' : 'right')
@@ -150,7 +160,7 @@ function RoarSet() {
         </div>
         <Lens className="seg rs-tabs" dep={shown}>
           {TOOLS.map((t) => (
-            <button key={t.id} className={shown === t.id ? 'on' : ''} disabled={t.id === 'script' && !writeOn} onClick={() => shown !== t.id && go(t.id)} aria-label={t.name} title={t.name}>
+            <button key={t.id} className={shown === t.id ? 'on' : ''} disabled={(t.id === 'script' && !writeOn) || (t.id === 'ordino' && !signed)} onClick={() => shown !== t.id && go(t.id)} aria-label={t.name} title={t.name}>
               <Ico d={D[t.id]} /><span>{t.name}</span>
             </button>
           ))}
@@ -173,9 +183,7 @@ function RoarSet() {
       <main className="rs-stage">
         {writeOn && <iframe ref={writer} className="rs-pane" data-pos={pos(0)} src={WRITER + '?suite=1'} title="Script" allow="clipboard-read; clipboard-write; microphone" />}
         <iframe ref={shots} className="rs-pane" data-pos={listPos} src={shotsSrc} title="Shot list" allow="clipboard-read; clipboard-write" />
-        <section className="rs-pane rs-ard-pane" data-pos={pos(4)} aria-hidden={shown !== 'arduino'}>
-          <Arduino onLink={() => {}} />
-        </section>
+        {signed && <iframe ref={ordino} className="rs-pane" data-pos={pos(4)} src="../../roardino/?embed=1&suite=1" title="Ordino" allow="clipboard-read; clipboard-write" />}
       </main>
       <div className={`rs-note${note ? ' on' : ''}`} role="status">{note}</div>
     </div>
