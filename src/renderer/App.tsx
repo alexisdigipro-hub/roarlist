@@ -18,7 +18,7 @@ import * as S from './settings'
 import { Lens } from './ui'
 import { importLegacy, loadAccountSettings, saveAccountSettings } from './web-api'
 import { local } from './cache'
-import { flip, leave, swap } from './motion'
+import { flip, leave, slide, swap } from './motion'
 import { learn, useVocab } from './smart'
 import { ShotList } from './components/ShotList'
 
@@ -74,6 +74,8 @@ export default function App() {
     return v === 'board' || v === 'plan' ? v : 'list'
   })
   const [menu, setMenu] = useState(false)
+  // inside RoarSet every tab opens on its projects home (Alex, 12 Dec 2026), a card per shot list
+  const [home, setHome] = useState(SUITE)
   const [orderOpen, setOrderOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
   const [settings, setSettings] = useState<false | 'appearance' | 'keys'>(false)
@@ -382,9 +384,10 @@ export default function App() {
     const on = async (e: MessageEvent) => {
       const d = e.data
       if (e.source !== parent || e.origin !== location.origin || !d || d.rs !== 1) return
-      if (d.type === 'open' && d.id) open(d.id)
-      // the studio's island picks the tool: Shot list, Storyboard or Light plan are the list's three views
-      if (d.type === 'view' && (d.view === 'list' || d.view === 'board' || d.view === 'plan')) setView((v) => (v === d.view ? v : d.view))
+      if (d.type === 'open' && d.id) { setHome(false); open(d.id) }
+      // RoarSet's tabs pick the view (Shot list, Storyboard, Light plan), sliding the page in from the tab's side
+      if (d.type === 'view' && (d.view === 'list' || d.view === 'board' || d.view === 'plan')) slide(d.dir < 0 ? -1 : 1, () => setView(d.view))
+      if (d.type === 'home') slide(-1, () => setHome(true))
       if (d.type === 'from-script' && d.script) {
         try {
           await flush()
@@ -401,7 +404,7 @@ export default function App() {
           history.current = []
           cur.current = next
           localStorage.setItem('last', next.id)
-          flip(() => { setP(next); setLists((ls) => upsert(ls, next)) })
+          flip(() => { setP(next); setHome(false); setLists((ls) => upsert(ls, next)) })
           toSuite({ type: 'built', id: next.id, fresh, scenes: next.scenes.length })
         } catch (err) {
           toSuite({ type: 'built', error: String((err as Error)?.message || err) })
@@ -424,8 +427,8 @@ export default function App() {
   })()
   useEffect(() => {
     const [shots, done, frames, lights, plans] = live.split('|').map(Number)
-    toSuite({ type: 'at', id: p?.id || null, title: p?.title || '', writer: p?.writer || null, date: p?.date || '', shots, done, frames, lights, plans })
-  }, [p?.id, p?.title, p?.writer, live])
+    toSuite({ type: 'at', home, id: home ? null : p?.id || null, title: p?.title || '', writer: p?.writer || null, date: p?.date || '', shots, done, frames, lights, plans })
+  }, [home, p?.id, p?.title, p?.writer, live])
   useEffect(() => { toSuite({ type: 'view', view }) }, [view])
   // RoarMe's opening: the side slides in and the page rises, only the first moment
   useEffect(() => { const id = setTimeout(() => setIntro(false), 1400); return () => clearTimeout(id) }, [])
@@ -543,7 +546,54 @@ export default function App() {
         <div className="side-grip" onPointerDown={grip} onDoubleClick={() => { setSideW(270); try { localStorage.removeItem('roarlist-side') } catch { /* private */ } }} />
       </aside>
 
-      {!p ? (
+      {SUITE && home ? (
+        <main className="main rp">
+          <div className="rp-head">
+            <h1>{view === 'board' ? 'Storyboards' : view === 'plan' ? 'Light plans' : t.shotlists}</h1>
+            <label className="rp-search"><Icon name="search" size={15} />
+              <input value={query} placeholder={t.searchPh} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); (e.target as HTMLInputElement).blur() } }} />
+            </label>
+            <span className="grow" />
+            <button className="pill rp-import" onClick={importFile} title={t.open}><Icon name="open" size={16} /><span>{t.open}</span></button>
+            <button className="pill primary" onClick={async () => { await create(); setHome(false) }}><Icon name="plus" size={16} /><span>{t.newList}</span></button>
+          </div>
+          {lists && !lists.length ? (
+            <div className="rp-empty">
+              <div className="empty-mark"><b>ROAR</b><i>SET</i></div>
+              <h2>{t.empty}</h2>
+              <p className="muted">{t.emptySub}</p>
+              <button className="pill primary" onClick={async () => { await create(); setHome(false) }}>{t.start}</button>
+            </div>
+          ) : (
+            <div className="rp-grid" key={query ? 'q' : 'all'}>
+              {query && !shown.length && <div className="muted rp-none">{t.noMatch}</div>}
+              {shown.map((x, i) => {
+                const pc = x.shots ? Math.round((x.done / x.shots) * 100) : 0
+                const go = () => slide(1, () => { setHome(false); if (p?.id !== x.id) open(x.id) })
+                return (
+                  <div key={x.id} role="button" tabIndex={0} className={`rp-card${p?.id === x.id ? ' last' : ''}`} style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
+                    onClick={go} onKeyDown={(e) => { if (e.key === 'Enter') go() }}
+                    onContextMenu={(e) => { e.preventDefault(); setCtx({ id: x.id, x: Math.min(e.clientX, innerWidth - 230), y: Math.min(e.clientY, innerHeight - 260) }) }}>
+                    <div className="rp-cover">{x.cover ? <Img projectId={x.id} file={x.cover} /> : <Icon name="clapper" size={28} />}</div>
+                    <div className="rp-body">
+                      <b className="ellipsis">{x.title || t.untitled}</b>
+                      <div className="rp-meta">
+                        {x.date && <span className="rp-chip"><i />{new Date(x.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}
+                        <span className="muted">{x.done}/{x.shots} {t.shots.toLowerCase()}</span>
+                      </div>
+                      <div className="rp-bar"><i style={{ width: `${pc}%` }} /></div>
+                    </div>
+                    <div className="rp-tools">
+                      <button className="rp-round" title={t.duplicate} aria-label={t.duplicate} onClick={(e) => { e.stopPropagation(); duplicate(x.id, x.title) }}><Icon name="copy" size={15} /></button>
+                      <button className="rp-round danger" title={t.remove} aria-label={t.remove} onClick={(e) => { e.stopPropagation(); removeList(x.id) }}><Icon name="trash" size={15} /></button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </main>
+      ) : !p ? (
         <main className="main empty">
           <div className="empty-mark"><b>ROAR</b><i>LIST</i></div>
           <h2>{t.empty}</h2>
