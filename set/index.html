@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- on set (Alex, 10 Dec 2026): the page fills a tablet edge to edge; two fingers zoom the whole screen in and out
+         ("zoom in and out whenever I want"), a double tap does not -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://bzmjhbnwhdwmncxkqkdl.supabase.co wss://bzmjhbnwhdwmncxkqkdl.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta name="theme-color" content="#16181c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../set-192.png" />
+    <link rel="manifest" href="../set.webmanifest" />
+    <title>RoarList on set</title>
+    <script type="module" crossorigin src="../assets/set-4fqQ-5qk.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/settings-CwZW7eZB.js">
+    <link rel="modulepreload" crossorigin href="../assets/OrderSheet-BgwDprBY.js">
+    <link rel="stylesheet" crossorigin href="../assets/set-BVua80mQ.css">
+  </head>
+  <!-- RoarList on set: the shot list read only, full screen, built for a tablet; only the tick on the right works.
+       Works with no signal once a list has been opened here (set-sw.js and the copy kept on the device). -->
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
