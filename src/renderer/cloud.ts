@@ -14,6 +14,16 @@ let session: Session | null = null
 export const user = () => session?.user || null
 export const uid = () => session?.user.id || ''
 
+// the person's name and photo as the Roar Account has them (roar_people: the profile RoarMe and the account page change)
+export type Who = { name: string; photo: string }
+export async function readWho(): Promise<Who | null> {
+  const id = uid()
+  if (!id) return null
+  const { data } = await sb.from('roar_people').select('display_name, username, avatar_url').eq('id', id).maybeSingle()
+  if (!data) return null
+  return { name: data.display_name || data.username || '', photo: /^https:\/\//.test(data.avatar_url || '') ? data.avatar_url : '' }
+}
+
 const subs = new Set<(s: Session | null, event: string) => void>()
 export function onAuth(fn: (s: Session | null, event: string) => void) { subs.add(fn); return () => { subs.delete(fn) } }
 

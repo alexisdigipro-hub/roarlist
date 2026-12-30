@@ -2,7 +2,7 @@
 // line and boxes of rows. Appearance carries RoarMe's look settings; the rest is RoarList's own.
 import { useEffect, useState } from 'react'
 import { isWeb } from '../api'
-import { sb, user } from '../cloud'
+import { readWho, sb, user, type Who } from '../cloud'
 import { ASPECTS, LEGAL, t } from '../i18n'
 import { ACCENTS, COLUMNS, FONTS, SAMPLE, THEMES, TEXT_SIZES, loadSamples, revealFrom, sampleStack, set, type Settings } from '../settings'
 import { Lens } from '../ui'
@@ -253,13 +253,24 @@ function Account() {
   const u = user()
   const [pw, setPw] = useState('')
   const [msg, setMsg] = useState('')
+  const [who, setWho] = useState<Who | null>(null)
+  useEffect(() => {
+    if (!isWeb || !u) return
+    let on = true
+    const read = () => { if (!document.hidden) readWho().then((w) => { if (on && w) setWho(w) }, () => {}) }
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => { on = false; document.removeEventListener('visibilitychange', read) }
+  }, [u?.id])
   const legal = <p className="set-note set-legal"><a href={`${LEGAL}#privacy`} target="_blank" rel="noreferrer">{t.privacy}</a> · <a href={`${LEGAL}#terms`} target="_blank" rel="noreferrer">{t.terms}</a>{isWeb && u ? ` · ${t.deleteAccount}` : ''}</p>
   if (!isWeb || !u) return <><Box note={t.localNote}><Row label={t.account} hint={t.desktopAccount} /></Box>{legal}</>
-  const name = (u.user_metadata as any)?.name
+  const name = who?.name || (u.user_metadata as any)?.name
   return (
     <>
       <Box note={t.cloudNote}>
-        <Row label={name || u.email || ''} hint={name ? u.email : t.signedInAs} />
+        <Row label={name || u.email || ''} hint={name ? u.email : t.signedInAs}>
+          {who?.photo && <img src={who.photo} alt="" width={44} height={44} style={{ borderRadius: '50%', objectFit: 'cover', display: 'block' }} />}
+        </Row>
       </Box>
       <Box title={t.changePassword}>
         <form className="set-row" onSubmit={async (e) => {
