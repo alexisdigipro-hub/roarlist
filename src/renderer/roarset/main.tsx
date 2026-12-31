@@ -183,7 +183,7 @@ function RoarSet() {
       <main className="rs-stage">
         {writeOn && <iframe ref={writer} className="rs-pane" data-pos={pos(0)} src={WRITER + '?suite=1'} title="Script" allow="clipboard-read; clipboard-write; microphone" />}
         <iframe ref={shots} className="rs-pane" data-pos={listPos} src={shotsSrc} title="Shot list" allow="clipboard-read; clipboard-write" />
-        {signed && <iframe ref={ordino} className="rs-pane" data-pos={pos(4)} src="../../roardino/?embed=1&suite=1" title="Ordino" allow="clipboard-read; clipboard-write" />}
+        {signed && <iframe ref={ordino} className="rs-pane" data-pos={pos(4)} src="../../roarsheet/?embed=1&suite=1" title="Ordino" allow="clipboard-read; clipboard-write" />}
       </main>
       <div className={`rs-note${note ? ' on' : ''}`} role="status">{note}</div>
     </div>
